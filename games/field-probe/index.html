@@ -22,14 +22,14 @@
 html, body { margin: 0; height: 100%; background: var(--t8-ground); color: var(--t8-ink); font-family: var(--t8-ui); overflow: hidden; -webkit-tap-highlight-color: transparent; }
 canvas { position: fixed; left: 0; top: 0; width: 100%; height: 100%; display: block; }
 #gl { z-index: 0; }
-#ov { z-index: 1; touch-action: none; }
-#echo { z-index: 2; pointer-events: none; mix-blend-mode: screen; }   /* black adds nothing; the glow adds itself over the tank */   /* what a sonar pulse touched, in the energy look */
+#ov { z-index: 3; touch-action: none; }   /* the fog and the HUD lines, over the tank and the echo */
+#echo { z-index: 1; pointer-events: none; mix-blend-mode: screen; }   /* black adds nothing; the glow adds itself over the tank */   /* what a sonar pulse touched, in the energy look */
 [hidden] { display: none !important; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 button:focus-visible { outline: 1px solid var(--t8-accent); outline-offset: 2px; }
 
 /* top strip */
-#top { position: fixed; z-index: 3; left: 0; right: 0; top: 0; padding: calc(var(--safe-t) + 10px) 16px 10px; background: var(--t8-ground); border-bottom: 1px solid var(--t8-line-2);
+#top { position: fixed; z-index: 5; left: 0; right: 0; top: 0; padding: calc(var(--safe-t) + 10px) 16px 10px; background: var(--t8-ground); border-bottom: 1px solid var(--t8-line-2);
   display: grid; grid-template-columns: auto 1fr auto; gap: 16px; align-items: center; }
 .time { font-family: var(--t8-display); font-weight: 200; font-size: 28px; font-variant-numeric: tabular-nums; line-height: 1; }
 .time small { font-family: var(--t8-ui); font-size: 9px; letter-spacing: .24em; color: var(--t8-ink-2); display: block; margin-bottom: 4px; }
@@ -46,13 +46,13 @@ button:focus-visible { outline: 1px solid var(--t8-accent); outline-offset: 2px;
 .res small { display: block; font-family: var(--t8-ui); font-size: 8px; letter-spacing: .24em; color: var(--t8-ink-2); margin-bottom: 4px; }
 
 /* the ticker of what probes witnessed */
-#tick { position: fixed; z-index: 2; left: 16px; right: 16px; top: calc(var(--safe-t) + 74px); font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--t8-ink-2); pointer-events: none; }
+#tick { position: fixed; z-index: 4; left: 16px; right: 16px; top: calc(var(--safe-t) + 74px); font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--t8-ink-2); pointer-events: none; }
 #tick div { padding: 3px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #tick div:first-child { color: var(--t8-ink); }
-#hint { position: fixed; z-index: 2; left: 16px; right: 16px; bottom: calc(var(--safe-b) + 92px); text-align: center; font-size: 10px; letter-spacing: .2em; text-transform: uppercase; color: var(--t8-ink-2); pointer-events: none; }
+#hint { position: fixed; z-index: 4; left: 16px; right: 16px; bottom: calc(var(--safe-b) + 92px); text-align: center; font-size: 10px; letter-spacing: .2em; text-transform: uppercase; color: var(--t8-ink-2); pointer-events: none; }
 
 /* transport bar: the tools */
-#bar { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; padding: 10px 12px calc(var(--safe-b) + 10px); background: var(--t8-bar); border-top: 1px solid var(--t8-line-2);
+#bar { position: fixed; z-index: 6; left: 0; right: 0; bottom: 0; padding: 10px 12px calc(var(--safe-b) + 10px); background: var(--t8-bar); border-top: 1px solid var(--t8-line-2);
   display: flex; gap: 6px; justify-content: center; }
 .tool { min-width: 60px; height: 56px; padding: 0 8px; border-radius: 10px; border: 1px solid var(--t8-line-4); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
   font-size: 10px; font-weight: 600; letter-spacing: .2em; }
@@ -65,7 +65,7 @@ button:focus-visible { outline: 1px solid var(--t8-accent); outline-offset: 2px;
 .tool:disabled { opacity: .32; }
 
 /* sheets */
-.sheet { position: fixed; z-index: 4; left: 0; right: 0; bottom: 0; max-height: 72vh; overflow: auto; background: var(--t8-panel); border-top: 1px solid var(--t8-line-3); border-radius: 22px 22px 0 0;
+.sheet { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; max-height: 72vh; overflow: auto; background: var(--t8-panel); border-top: 1px solid var(--t8-line-3); border-radius: 22px 22px 0 0;
   padding: 18px 20px calc(var(--safe-b) + 92px); }
 .sheet h2 { margin: 0 0 4px; font-family: var(--t8-display); font-weight: 400; font-size: 14px; letter-spacing: .1em; text-transform: uppercase; }
 .sheet .sub { font-size: 10px; letter-spacing: .2em; text-transform: uppercase; color: var(--t8-ink-2); margin-bottom: 14px; }
@@ -86,13 +86,13 @@ button:focus-visible { outline: 1px solid var(--t8-accent); outline-offset: 2px;
 .note { font-size: 11px; line-height: 1.6; color: var(--t8-ink-2); margin: 8px 0; }
 
 /* dive readout */
-#dive { position: fixed; z-index: 2; left: 16px; right: 16px; top: calc(var(--safe-t) + 132px); display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none; }
+#dive { position: fixed; z-index: 4; left: 16px; right: 16px; top: calc(var(--safe-t) + 132px); display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none; }
 #dive .nm { font-family: var(--t8-display); font-size: 14px; color: var(--t8-solo); letter-spacing: .08em; }
 #dive .meta { font-size: 9px; letter-spacing: .2em; text-transform: uppercase; color: var(--t8-ink-2); margin-top: 4px; }
 #dive .left { font-family: var(--t8-display); font-weight: 200; font-size: 36px; color: var(--t8-solo); font-variant-numeric: tabular-nums; }
 
 /* title and end screens */
-.screen { position: fixed; z-index: 6; inset: 0; background: rgba(22,22,24,.92); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 32px; text-align: center; }
+.screen { position: fixed; z-index: 7; inset: 0; background: rgba(22,22,24,.92); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 32px; text-align: center; }
 .screen h1 { font-family: var(--t8-display); font-weight: 200; font-size: 40px; letter-spacing: .06em; margin: 0 0 6px; }
 .screen h1.red { color: var(--t8-rec); }
 .screen .sub { font-size: 10px; letter-spacing: .26em; text-transform: uppercase; color: var(--t8-ink-2); }
@@ -101,7 +101,7 @@ button:focus-visible { outline: 1px solid var(--t8-accent); outline-offset: 2px;
 .screen .stats { display: flex; gap: 28px; margin: 14px 0; }
 .screen .stats div { font-family: var(--t8-display); font-weight: 300; font-size: 26px; font-variant-numeric: tabular-nums; }
 .screen .stats small { display: block; font-family: var(--t8-ui); font-size: 8px; letter-spacing: .24em; color: var(--t8-ink-2); margin-top: 4px; }
-#loading { position: fixed; z-index: 7; inset: 0; background: var(--t8-ground); display: flex; align-items: center; justify-content: center; font-size: 10px; letter-spacing: .3em; color: var(--t8-ink-2); }
+#loading { position: fixed; z-index: 8; inset: 0; background: var(--t8-ground); display: flex; align-items: center; justify-content: center; font-size: 10px; letter-spacing: .3em; color: var(--t8-ink-2); }
 </style>
 </head>
 <body>
@@ -592,11 +592,11 @@ function drawOverlay(time) {
   if (!G || !lastVP) return;
   // the fog: the drone sees inside its census probes and around a dive; a sonar probe sees only what its pulses sweep, fading after
   const holes = [];
-  for (const p of G.probes) { const r = ringAt(p.x, p.y, p.r); if (r) holes.push([...r, p, p.type === "sonar" ? 0.22 : 1]); }
+  for (const p of G.probes) { const r = ringAt(p.x, p.y, p.r); if (r) holes.push([...r, p, p.type === "sonar" ? 0 : 1]); }
   if (G.dive && G.dive.f) { const r = ringAt(G.dive.f.x, G.dive.f.y, T.diveR); if (r) holes.push([...r, { type: "dive" }, 1]); }
   for (const pl of G.pulses) { const r = ringAt(pl.x, pl.y, pulseR(pl)); if (r) holes.push([...r, { type: "pulse" }, 0.85 * pulseLit(pl)]); }
   ctx.save();
-  ctx.fillStyle = "rgba(22,22,24,0.9)"; ctx.fillRect(0, 0, cssW, cssH);
+  ctx.fillStyle = "#161618"; ctx.fillRect(0, 0, cssW, cssH);   // nothing shows through outside what the drone can sense
   ctx.globalCompositeOperation = "destination-out";
   for (const [x, y, r, , a] of holes) { if (a <= 0 || r < 1) continue; ctx.globalAlpha = a; const g = ctx.createRadialGradient(x, y, r * 0.8, x, y, r); g.addColorStop(0, "rgba(0,0,0,1)"); g.addColorStop(1, "rgba(0,0,0,0)"); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
   ctx.restore();
@@ -625,12 +625,17 @@ function drawOverlay(time) {
   for (const h of EcologySim.hunts(sim)) {
     const inS = inProbe(h.hunter.x, h.hunter.y, "sonar"), dv = G.dive && (h.hunter === G.dive.f || h.prey === G.dive.f);
     if (!inS && !dv) continue;
-    const a = project(h.hunter.x, h.hunter.y, (h.hunter.z || 0.5) * depth()), b = project(h.prey.x, h.prey.y, (h.prey.z || 0.5) * depth());
+    // a prey outside the ring is not seen: the line runs only as far as the ring's edge, toward it
+    let px = h.prey.x, py = h.prey.y, cut = false;
+    if (!dv) { const pr = G.probes.find((p) => p.type === "sonar" && Math.hypot(h.hunter.x - p.x, h.hunter.y - p.y) < p.r);
+      if (pr && Math.hypot(px - pr.x, py - pr.y) >= pr.r) { let lo = 0, hi = 1; for (let k = 0; k < 12; k++) { const m = (lo + hi) / 2; Math.hypot(h.hunter.x + (px - h.hunter.x) * m - pr.x, h.hunter.y + (py - h.hunter.y) * m - pr.y) < pr.r ? (lo = m) : (hi = m); }
+        px = h.hunter.x + (h.prey.x - h.hunter.x) * lo; py = h.hunter.y + (h.prey.y - h.hunter.y) * lo; cut = true; } }
+    const a = project(h.hunter.x, h.hunter.y, (h.hunter.z || 0.5) * depth()), b = project(px, py, (cut ? h.hunter.z : h.prey.z || 0.5) * depth());
     if (!a || !b) continue;
     ctx.strokeStyle = dv ? (h.prey === G.dive.f ? COL.red : COL.amber) : h.hold ? COL.amber : "rgba(236,232,222,.45)";
     ctx.lineWidth = h.hold || dv ? 1.5 : 1; ctx.setLineDash(h.hold ? [] : [5, 4]);
     ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillStyle = ctx.strokeStyle; ctx.beginPath(); ctx.arc(b[0], b[1], 2.5, 0, Math.PI * 2); ctx.fill();
+    if (!cut) { ctx.fillStyle = ctx.strokeStyle; ctx.beginPath(); ctx.arc(b[0], b[1], 2.5, 0, Math.PI * 2); ctx.fill(); }
   }
   // census: a readout of the top counts in each ring
   for (const [x, y, r, p] of holes) {
