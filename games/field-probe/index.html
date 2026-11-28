@@ -23,6 +23,7 @@ html, body { margin: 0; height: 100%; background: var(--t8-ground); color: var(-
 canvas { position: fixed; left: 0; top: 0; width: 100%; height: 100%; display: block; }
 #gl { z-index: 0; }
 #ov { z-index: 1; touch-action: none; }
+#echo { z-index: 2; pointer-events: none; mix-blend-mode: screen; }   /* black adds nothing; the glow adds itself over the tank */   /* what a sonar pulse touched, in the energy look */
 [hidden] { display: none !important; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 button:focus-visible { outline: 1px solid var(--t8-accent); outline-offset: 2px; }
@@ -107,6 +108,7 @@ button:focus-visible { outline: 1px solid var(--t8-accent); outline-offset: 2px;
 <div id="loading">LOADING THE TANK</div>
 <canvas id="gl"></canvas>
 <canvas id="ov"></canvas>
+<canvas id="echo"></canvas>
 
 <header id="top">
   <div class="time"><small id="dayLbl">DAY 01</small><span id="clock">00:00</span></div>
@@ -149,6 +151,8 @@ button:focus-visible { outline: 1px solid var(--t8-accent); outline-offset: 2px;
 <script src="../../packages/kit/ecology-species.js"></script>
 <script src="../../packages/ecology/ecology-sim.js"></script>
 <script src="../../packages/ecology/ecology-diet.js"></script>
+<script src="../../packages/core/vendor/delaunator.min.js"></script>
+<script src="../../packages/parts/part-solid.js"></script>
 <script src="../../packages/render/ecology-render.js"></script>
 <script>
 (() => {
@@ -168,6 +172,9 @@ const T = {
   ramp: [90, 75, 60, 50],// seconds for a fault to reach full strength, per fault in the run
   tick: 5,               // health ticks every n seconds
   day: 60,
+  pingEvery: 3.2,       // a sonar probe pings every n seconds
+  pingGrow: 1.1,        // the wavefront takes this long to reach the probe's edge
+  pingFade: 2.8,        // what it touched stays lit this long after
 };
 const KINDS = {
   surge:  { name: "SURGE",  says: "too many of it",        fix: "LURE BEACON", fixSays: "draws it off and thins it" },
@@ -184,9 +191,18 @@ const saveGuide = () => { try { localStorage.setItem(GKEY, JSON.stringify(guide)
 const glC = $("gl"), ov = $("ov"), ctx = ov.getContext("2d");
 let R = null, cssW = 0, cssH = 0, dpr = 1;
 try { R = EcologyRender.create(glC, ES); } catch (e) { console.warn("WebGL2 unavailable", e); }
+// the echo: a second renderer that draws only what a sonar pulse has touched, every species wearing the energy look on solid cores
+const echoC = $("echo"); let R2 = null;
+const ECHO_CORE = { light: true, grid: 96 };   // a coarser height field than Specimen's: the energy look is a glow, and this builds several times faster   // one object, kept: the cores are built once for these options
+try {
+  R2 = EcologyRender.create(echoC, ES);
+  const look = EcologyRender.preset("energy", { trail: 0.45, trailLength: 0.25 });
+  ES.SPECIES.forEach((_, i) => EcologyRender.setLook(R2, i, look));
+} catch (e) { console.warn("echo layer unavailable", e); R2 = null; }
 function resize() {
   dpr = Math.min(2, window.devicePixelRatio || 1); cssW = innerWidth; cssH = innerHeight;
   if (R) EcologyRender.resize(R, Math.round(cssW * dpr), Math.round(cssH * dpr));
+  if (R2) EcologyRender.resize(R2, Math.round(cssW * dpr), Math.round(cssH * dpr));
   ov.width = Math.round(cssW * dpr); ov.height = Math.round(cssH * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 addEventListener("resize", resize); resize();
@@ -221,6 +237,7 @@ function newRun() {
     chase: Array(n).fill(0), fed: Array(n).fill(0),   // chase-seconds and meals witnessed per hunter species
     census: {},          // species -> last time a census probe counted it
     ruled: [],           // claims that were wrong
+    pulses: [], pinged: new Map(),   // sonar pings, and when each creature was last touched by one
     log: [], fault: null, nextFaultAt: T.firstFault, tickAcc: 0, enAcc: 0, mode: null, dive: null,
   };
   // the diet's meal hook, plus ours: what the probes witness
@@ -302,6 +319,35 @@ function sense(dt) {
   for (const f of sim.fish) if (!f.dead && !f.hidden && inProbe(f.x, f.y, "census")) G.census[f.sp] = G.t;
 }
 
+/* ---------- echolocation: a sonar probe pings, a wavefront sweeps out to its edge, and what it passes lights up, then fades ---------- */
+const pulseR = (pl) => pl.r * Math.min(1, (G.t - pl.t0) / T.pingGrow);
+const pulseLit = (pl) => Math.max(0, Math.min(1, 1 - (G.t - pl.t0 - T.pingGrow) / T.pingFade));   // how much of the swept disc still shows
+function stepPulses() {
+  for (const p of G.probes) if (p.type === "sonar" && G.t >= p.nextPing) { p.nextPing = G.t + T.pingEvery; G.pulses.push({ x: p.x, y: p.y, r: p.r, t0: G.t, last: 0 }); }
+  for (const pl of G.pulses) {
+    const r = pulseR(pl); if (r <= pl.last) continue;
+    // everything the wavefront crossed since the last step: touched now (cloaked or not; sound finds what light does not)
+    for (const f of sim.fish) { if (f.dead || f.hidden) continue; const d = Math.hypot(f.x - pl.x, f.y - pl.y); if (d >= pl.last - 2 && d < r) G.pinged.set(f, G.t); }
+    pl.last = r;
+  }
+  G.pulses = G.pulses.filter((pl) => pulseLit(pl) > 0);
+  for (const [f, t] of G.pinged) if (f.dead || G.t - t > T.pingFade || !sim.fish.includes(f)) G.pinged.delete(f);
+}
+// the creatures a pulse touched, for the echo renderer: each a view of the real one (it reads its body and spine through it) with its own fade
+const echoProxy = new WeakMap();
+function echoSim() {
+  const list = [];
+  for (const [f, t] of G.pinged) {
+    const a = Math.max(0, 1 - (G.t - t) / T.pingFade); if (a <= 0) continue;
+    let q = echoProxy.get(f); if (!q) { q = Object.create(f); echoProxy.set(f, q); }
+    Object.defineProperty(q, "fade", { value: a, writable: true, configurable: true });   // own values, so the real creature is never written to
+    Object.defineProperty(q, "cloak", { value: 0, writable: true, configurable: true });
+    list.push(q);
+  }
+  return { fish: list, cfg: sim.cfg, speciesRT: sim.speciesRT, carcasses: [], _bodyLen: (f) => sim._bodyLen(f) };
+}
+const ECHO_RENDER = { cores: 1, core: ECHO_CORE, coreWorker: false, glow: 1.6, shimmer: 0.25, snow: false, carcasses: false, waterAlpha: 1, lineAlpha: 0.7, lit: 0.95 };   // opaque black under a screen blend; lit evenly, whatever the depth
+
 /* ---------- tools ---------- */
 const ui = { logOpen: false, claimSp: null, claimKind: null };
 function setMode(m) {
@@ -343,7 +389,7 @@ ov.addEventListener("pointerdown", (e) => {
     const x = Math.max(0, Math.min(sim.bounds.w, p[0])), y = Math.max(0, Math.min(sim.bounds.h, p[1]));
     G.energy -= T.probeCost;
     if (G.probes.length >= T.probeSlots) { const old = G.probes.shift(); say("PROBE " + old.type.toUpperCase() + " RECALLED"); }
-    G.probes.push({ type: G.mode, x, y, r: T.probeR, t: G.t });
+    G.probes.push({ type: G.mode, x, y, r: T.probeR, t: G.t, nextPing: G.t + 0.2 });
     say(G.mode.toUpperCase() + " PROBE DEPLOYED");
     setMode(null); return;
   }
@@ -476,7 +522,7 @@ function step(dt) {
   G.enAcc += dt; if (G.enAcc >= T.energyRegen) { G.enAcc = 0; G.energy = Math.min(T.energyMax, G.energy + 1); }
   if (!G.fault && G.t >= G.nextFaultAt) startFault();
   if (G.fault) { const F = G.fault; if (!F.fixed) F.sev = Math.min(1, (G.t - F.t0) / F.ramp); }
-  sense(dt); stepDive(dt);
+  sense(dt); stepDive(dt); stepPulses();
   G.tickAcc += dt;
   if (G.tickAcc >= T.tick) {
     G.tickAcc = 0; applyFault();
@@ -544,25 +590,35 @@ function ringAt(x, y, r) {   // a tank-space circle on the screen: centre and ra
 function drawOverlay(time) {
   ctx.clearRect(0, 0, cssW, cssH);
   if (!G || !lastVP) return;
-  // the fog: the drone only sees inside its probes (and around the creature it dives into)
+  // the fog: the drone sees inside its census probes and around a dive; a sonar probe sees only what its pulses sweep, fading after
   const holes = [];
-  for (const p of G.probes) { const r = ringAt(p.x, p.y, p.r); if (r) holes.push([...r, p]); }
-  if (G.dive && G.dive.f) { const r = ringAt(G.dive.f.x, G.dive.f.y, T.diveR); if (r) holes.push([...r, { type: "dive" }]); }
+  for (const p of G.probes) { const r = ringAt(p.x, p.y, p.r); if (r) holes.push([...r, p, p.type === "sonar" ? 0.22 : 1]); }
+  if (G.dive && G.dive.f) { const r = ringAt(G.dive.f.x, G.dive.f.y, T.diveR); if (r) holes.push([...r, { type: "dive" }, 1]); }
+  for (const pl of G.pulses) { const r = ringAt(pl.x, pl.y, pulseR(pl)); if (r) holes.push([...r, { type: "pulse" }, 0.85 * pulseLit(pl)]); }
   ctx.save();
   ctx.fillStyle = "rgba(22,22,24,0.9)"; ctx.fillRect(0, 0, cssW, cssH);
   ctx.globalCompositeOperation = "destination-out";
-  for (const [x, y, r] of holes) { const g = ctx.createRadialGradient(x, y, r * 0.82, x, y, r); g.addColorStop(0, "rgba(0,0,0,1)"); g.addColorStop(1, "rgba(0,0,0,0)"); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
+  for (const [x, y, r, , a] of holes) { if (a <= 0 || r < 1) continue; ctx.globalAlpha = a; const g = ctx.createRadialGradient(x, y, r * 0.8, x, y, r); g.addColorStop(0, "rgba(0,0,0,1)"); g.addColorStop(1, "rgba(0,0,0,0)"); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
   ctx.restore();
+  // the wavefronts: a bright ring at the front, a soft band trailing it
+  for (const pl of G.pulses) {
+    const u = (G.t - pl.t0) / T.pingGrow; if (u > 1.25) continue;
+    const r = ringAt(pl.x, pl.y, pulseR(pl)); if (!r || r[2] < 2) continue;
+    const a = Math.max(0, 1 - Math.max(0, u - 0.85) / 0.4);
+    const band = ctx.createRadialGradient(r[0], r[1], Math.max(0, r[2] - 26), r[0], r[1], r[2]);
+    band.addColorStop(0, "rgba(232,176,74,0)"); band.addColorStop(1, `rgba(232,176,74,${(0.18 * a).toFixed(3)})`);
+    ctx.fillStyle = band; ctx.beginPath(); ctx.arc(r[0], r[1], r[2], 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = `rgba(232,176,74,${(0.9 * a).toFixed(3)})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(r[0], r[1], r[2], 0, Math.PI * 2); ctx.stroke();
+  }
   // the tank's edge
   const W = sim.bounds.w, H = sim.bounds.h, zd = depth() * 0.45, corners = [[0, 0], [W, 0], [W, H], [0, H]].map(([x, y]) => project(x, y, zd));
   if (corners.every(Boolean)) { ctx.strokeStyle = "rgba(236,232,222,.14)"; ctx.lineWidth = 1; ctx.beginPath(); corners.forEach((c, i) => (i ? ctx.lineTo(c[0], c[1]) : ctx.moveTo(c[0], c[1]))); ctx.closePath(); ctx.stroke(); }
   // probe rings and labels
   ctx.font = "500 9px 'IBM Plex Mono', monospace"; ctx.textBaseline = "middle";
   for (const [x, y, r, p] of holes) {
-    if (p.type === "dive") continue;
+    if (p.type === "dive" || p.type === "pulse") continue;
     const c = p.type === "sonar" ? COL.amber : COL.green;
     ctx.strokeStyle = c; ctx.lineWidth = 1; ctx.setLineDash(p.type === "census" ? [4, 4] : []); ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
-    if (p.type === "sonar") { const a = (time * 1.2) % 1; ctx.globalAlpha = 1 - a; ctx.beginPath(); ctx.arc(x, y, r * a, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1; }
     ctx.fillStyle = c; ctx.fillText(p.type.toUpperCase(), x - r + 4, y - r + 10);
   }
   // sonar: the hunts inside its rings, as lines
@@ -611,6 +667,7 @@ function frame(now) {
     const camera = { tilt: cam.tilt, yaw: 0, zoom: cam.zoom, panX: cam.panX, panY: cam.panY };
     const opt = { sim, time: now / 1000, worldW: sim.bounds.w, worldH: sim.bounds.h, dpr, camera, render: { carcasses: true, glow: 1.2, snow: true, waterAlpha: 1 } };
     if (R) { EcologyRender.frame(R, opt); lastVP = EcologyRender.camera(R, opt).vp; }
+    if (R2) EcologyRender.frame(R2, Object.assign({}, opt, { sim: G && !G.over ? echoSim() : { fish: [], cfg: sim.cfg, speciesRT: sim.speciesRT, carcasses: [], _bodyLen: (f) => sim._bodyLen(f) }, render: ECHO_RENDER }));
     // the overlay works in CSS pixels: the camera's aspect is the canvas's, so the same matrix holds
     drawOverlay(now / 1000);
     if (G) hud();
@@ -627,8 +684,17 @@ $("start").addEventListener("click", () => { $("title").hidden = true; newRun();
 // the tank runs behind the title, unprobed
 sim = EcologySim.create(cfg); EcologySim.resize(sim, 450, 450); EcologySim.setSpecies(sim, "mixed");
 (function idle(now) { if (!G && sim) EcologySim.step(sim, 1 / 60); if (!G) requestAnimationFrame(idle); })();
-$("loading").hidden = true; showTitle(); requestAnimationFrame(frame);
-window.__fp = { get G() { return G; }, get sim() { return sim; }, T, tag, startFault, collapse, startDive, fileClaim, ui, renderLog,
+function warmCores() {
+  if (!R2) return;
+  const seen = new Set(), list = [];
+  for (const f of sim.fish) if (!seen.has(f.sp)) { seen.add(f.sp); const q = Object.create(f); Object.defineProperty(q, "fade", { value: 0, writable: true, configurable: true }); list.push(q); }
+  const t0 = performance.now();
+  EcologyRender.frame(R2, { sim: { fish: list, cfg: sim.cfg, speciesRT: sim.speciesRT, carcasses: [], _bodyLen: (f) => sim._bodyLen(f) }, time: 0, worldW: sim.bounds.w, worldH: sim.bounds.h, dpr, camera: { tilt: cam.tilt, zoom: cam.zoom }, render: ECHO_RENDER });
+  window.__fpWarmMs = Math.round(performance.now() - t0);
+}
+$("loading").textContent = "SHAPING THE CREATURES";
+setTimeout(() => { warmCores(); $("loading").hidden = true; showTitle(); requestAnimationFrame(frame); }, 30);
+window.__fp = { get R2() { return R2; }, get G() { return G; }, get sim() { return sim; }, T, tag, startFault, collapse, startDive, fileClaim, ui, renderLog,
   advance(sec) { for (let i = 0; i < sec * 30 && G && !G.over; i++) step(1 / 30); } };   // for tests: run the game without drawing
 })();
 </script>
