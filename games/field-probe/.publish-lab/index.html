@@ -1194,7 +1194,7 @@ function step(dt) {
   if (!G || G.over) return;
   G.t += dt;
   EcologySim.step(sim, dt); EcologyDiet.step(diet, dt);
-  autoMove(); stepDrone(dt); stepLab(dt); labFx(dt); sense(dt); stepDive(dt); stepPulses(); stepReveal(); stepStructs(); stepMaw(dt);
+  autoMove(); autoUse(dt); stepDrone(dt); stepLab(dt); labFx(dt); sense(dt); stepDive(dt); stepPulses(); stepReveal(); stepStructs(); stepMaw(dt);
   if (!G.maw && G.health < 100) G.health = Math.min(100, G.health + dt * 0.4);
   if (G.health <= 0) { G.health = 0; collapse(); }
 }
@@ -1668,15 +1668,33 @@ function autoMove() {
     const by = (f, w) => Math.hypot(f.x - d.x, f.y - d.y) * (0.7 + Math.random() * 0.6) + w;
     if (k === "warden") pick = fish.filter((f) => EcologySim.bodyLen(sim, f) < size * 1.3).sort((a, b) => by(a, 0) - by(b, 0))[0];            // goes to the small, gently
     else if (k === "servitor") pick = fish.filter((f) => EcologySim.bodyLen(sim, f) > size * 1.3).sort((a, b) => by(a, 0) - by(b, 0))[0];   // goes to the big, to be found by them
+    else if (k === "watcher" && !G.carry && Math.random() < 0.7) pick = fish.filter((f) => EcologySim.bodyLen(sim, f) < size * 1.3).sort((a, b) => by(a, 0) - by(b, 0))[0];
     else if (k === "lancer") { pick = fish.sort((a, b) => by(a, 0) - by(b, 0))[0]; AUTO.until = G.t + 2; }                                  // quick runs at the nearest
     else if (k === "shell" && Math.random() < 0.6) pick = fish.sort((a, b) => by(a, 0) - by(b, 0))[Math.floor(Math.random() * 6)];
-    if (pick) { AUTO.tx = pick.x; AUTO.ty = pick.y; }
+    AUTO.f = pick || null; if (pick) { AUTO.tx = pick.x; AUTO.ty = pick.y; }
     else { const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * (FIELD.R - 350); AUTO.tx = cx + Math.cos(a) * r; AUTO.ty = cx + Math.sin(a) * r; }
   }
+  if (AUTO.f && !AUTO.f.dead && !G.carry) { AUTO.tx = AUTO.f.x; AUTO.ty = AUTO.f.y; }
   const dx = AUTO.tx - d.x, dy = AUTO.ty - d.y, m = Math.hypot(dx, dy) || 1, slow = k === "warden" ? 0.55 : k === "servitor" ? 0.7 : 0.85;
   d.sx = dx / m * Math.min(slow, m / 200); d.sy = dy / m * Math.min(slow, m / 200);
 }
-function setAuto(on) { AUTO.on = on; AUTO.until = 0; $("labauto").classList.toggle("on", on); if (!on && G && G.drone) { G.drone.sx = 0; G.drone.sy = 0; } }
+AUTO.use = { carryT: 0, holdT: 0, rest: 0 };
+function autoUse(dt) {   // the drone works its own tool: grab and set down, scan, flare, fire the beam
+  if (!AUTO.on || !G || G.dive || G.over) return; const d = G.drone, k = LAB.kind, U = AUTO.use, size = sim.cfg.size;
+  const live = sim.fish.filter((f) => !f.dead && !f.hidden && !f.guest), within = (r, pred) => live.filter((f) => Math.hypot(f.x - d.x, f.y - d.y) < r && (!pred || pred(f)));
+  U.rest -= dt;
+  if (k === "watcher" || k === "warden") {
+    if (G.carry) { U.carryT += dt; if (U.carryT > 3.5) { labAct(true); U.carryT = 0; U.rest = 1.2; } }       // carries it a while, then sets it down
+    else if (U.rest <= 0 && within(T.grabR * 0.9, (f) => EcologySim.bodyLen(sim, f) <= size * T.carryMax).length) { labAct(true); U.carryT = 0; }
+  } else if (k === "shell") { if (U.rest <= 0 && within(300).length >= 2) { labAct(true); U.rest = 3; } }
+  else if (k === "servitor") { if (U.rest <= 0 && (within(300).length >= 3 || within(200, (f) => EcologySim.bodyLen(sim, f) > size * 1.3).length)) { labAct(true); U.rest = 3.5; } }
+  else if (k === "lancer") {
+    const ux = Math.cos(d.ang), uy = Math.sin(d.ang), inBeam = live.some((f) => { const dx = f.x - d.x, dy = f.y - d.y, a = dx * ux + dy * uy, p = -dx * uy + dy * ux; return a > 60 && a < BEAM.len && Math.abs(p) < BEAM.half + 30; });
+    if (LAB.held) { U.holdT += dt; if (U.holdT > 1.6 || !inBeam) { labAct(false); U.holdT = 0; U.rest = 1.4; } }
+    else if (U.rest <= 0 && inBeam) { labAct(true); U.holdT = 0; }
+  }
+}
+function setAuto(on) { if (!on && LAB.held) labAct(false); AUTO.on = on; AUTO.until = 0; $("labauto").classList.toggle("on", on); if (!on && G && G.drone) { G.drone.sx = 0; G.drone.sy = 0; } }
 $("labauto").addEventListener("click", () => setAuto(!AUTO.on));
 addEventListener("keydown", (e) => { if (e.key === "q" || e.key === "Q") setAuto(!AUTO.on); });
 /* what each sense looks like on the ground */
