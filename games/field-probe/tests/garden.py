@@ -50,17 +50,18 @@ async def main():
         await pg.screenshot(path=OUT + "/gd-4-tower.png")
         await pg.click("#act"); await pg.wait_for_timeout(400)
         await pg.screenshot(path=OUT + "/gd-5-read.png")
-        await pg.click("#towerSeal"); await pg.wait_for_timeout(400)
-        await pg.screenshot(path=OUT + "/gd-6-dial.png")
-        await pg.click("#dialClose")
-        # claims: too far, wrong lineage, wrong seal, right
-        res = await pg.evaluate("""() => { const G = __fp.G, L = __fp.LINEAGES, ts = G.tiles.filter(t => t.tower), t = ts[0], out = [];
-          const far = ts[1]; out.push(__fp.fileClaim(far, far.tower.lin, L[far.tower.lin].seal));
-          G.energy = 60; const wrong = __fp.LINS.find(x => x !== t.tower.lin); G.woke = 'hold'; out.push(__fp.fileClaim(t, wrong, 'lure')); G.woke = null;
-          const badSeal = ['lure', 'nursery', 'cure'].find(s => s !== L[t.tower.lin].seal); out.push(__fp.fileClaim(t, t.tower.lin, badSeal));
-          out.push(__fp.fileClaim(t, t.tower.lin, L[t.tower.lin].seal)); return out; }""")
-        print("claims (far, wrong lineage, wrong seal, right):", res)
-        # wake what the second tower holds, beside the drone, and look
+        # feed the tower: grab a creature, drop the wrong one (refused), then the one it wants (sealed)
+        res = await pg.evaluate("""() => { const G = __fp.G, sim = __fp.sim, ts = G.tiles.filter(t => t.tower), t = ts[0], out = [];
+          const small = (f) => !f.dead && EcologySim.bodyLen(sim, f) < sim.cfg.size * 1.5, want = t.tower.want, other = sim.speciesRT.findIndex((s, i) => i !== want && sim.fish.some(f => f.sp === i && small(f)));
+          const put = (sp) => { const f = sim.fish.find(f => f.sp === sp && small(f)); if (f) { f.x = G.drone.x; f.y = G.drone.y; f.vx = f.vy = 0; } return !!f; };
+          out.push('want ' + want + ' other ' + other);
+          const n0 = sim.fish.filter(f => !f.dead).length;
+          out.push(put(other)); __fp.grabOrDrop(); out.push('carry ' + (G.carry && G.carry.sp) + ' alive ' + (sim.fish.filter(f => !f.dead).length - n0));
+          const h0 = G.health; __fp.grabOrDrop(); out.push('wrong drop: carry ' + G.carry + ' health ' + h0 + '->' + G.health + ' sealed ' + t.tower.sealed);
+          out.push(put(want)); __fp.grabOrDrop(); out.push('carry ' + (G.carry && G.carry.sp)); __fp.grabOrDrop(); out.push('right drop: carry ' + G.carry + ' sealed ' + t.tower.sealed + ' count ' + G.sealed); return out; }""")
+        print("feed:", res)
+        await pg.screenshot(path=OUT + "/gd-6-fed.png")
+                # wake what the second tower holds, beside the drone, and look
         await pg.evaluate(GO, 1)
         await pg.evaluate("""() => { const G = __fp.G; G.omens = G.omens.filter(o => o.lin === G.tiles.filter(t => t.tower)[1].tower.lin); __fp.wake(); G.maw.x = G.drone.x + 200; G.maw.y = G.drone.y - 60; G.maw.def = Object.assign({}, G.maw.def, { speed: 3, target: 'outpost' }); __fp.advance(3.4); __fp.snapCam(); }""")
         await pg.wait_for_timeout(2500)

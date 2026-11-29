@@ -77,6 +77,8 @@ button:focus-visible { outline: 1px solid var(--t8-accent); outline-offset: 2px;
   padding: 18px 20px calc(var(--safe-b) + 92px); }
 .sheet h2 { margin: 0 0 4px; font-family: var(--t8-display); font-weight: 400; font-size: 14px; letter-spacing: .1em; text-transform: uppercase; }
 .sheet .sub { font-size: 10px; letter-spacing: .2em; text-transform: uppercase; color: var(--t8-ink-2); margin-bottom: 14px; }
+.want { text-align: center; margin: 4px 0 10px; } .want img { max-width: 100%; height: 70px; }
+.tower-fig img { max-height: 36vh; }
 .sec { margin: 18px 0 8px; font-size: 10px; letter-spacing: .24em; text-transform: uppercase; color: var(--t8-ink-2); border-bottom: 1px solid var(--t8-line-1); padding-bottom: 6px; display: flex; justify-content: space-between; }
 .row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--t8-line-1); font-size: 12px; }
 .row .nm { font-family: var(--t8-display); font-size: 12px; letter-spacing: .04em; }
@@ -180,7 +182,7 @@ button:focus-visible { outline: 1px solid var(--t8-accent); outline-offset: 2px;
 <nav id="bar">
   <button class="tool sonar" data-tool="sonar" aria-label="Drop a sonar probe where the drone is">SONAR<small>DROP · 1 EN</small></button>
   <button class="tool census" data-tool="census" aria-label="Drop a census probe where the drone is">CENSUS<small>DROP · 1 EN</small></button>
-  <button class="tool tag" data-tool="tag" aria-label="Tag a creature">TAG<small>FREE</small></button>
+  <button class="tool tag" data-tool="grab" id="grabBtn" aria-label="Grab the nearest creature, or drop what you carry">GRAB<small id="grabN">FREE</small></button>
   <button class="tool dive" data-tool="dive" aria-label="Dive into a creature">DIVE<small>1 SMP</small></button>
   <button class="tool log" data-tool="log" aria-label="Open the field log">LOG<small id="logN">0</small></button>
 </nav>
@@ -255,6 +257,7 @@ const T = {
   probeCost: 1, probeSlots: 4, probeR: 330,   // a probe hears its whole tile: a pulse runs out to the corners and stops at the walls
   claimCost: 3, wrongHit: 10, sealGain: 5, tagGain: 1,
   diveTime: 20, diveR: 220,
+  grabR: 150, carryMax: 1.6, scareR: 280, scareAcc: 760, feedR: 240, nearView: 300,   // the drone's hands: how far it reaches, the biggest it can lift (body lengths of the base size), when creatures shy from it, how close a tower's mouth is, the lamp that shows what is near
   omenChance: 0.55,             // a new tile carries an omen this often
   wakeFrom: 5, wakeStep: 0.2,   // from the third omen, each new one may wake something: 20% more likely each time
   ancientLen: 440,              // an ancient's length in tank units: almost a tile
@@ -509,6 +512,11 @@ function newDay() {
   if (has("mast")) raiseMast();
   G.probes.push({ type: "sonar", x: G.drone.x, y: G.drone.y, r: T.droneR, t: 0, nextPing: 0.4, fixed: true, carried: true });   // the drone's own sonar goes where it goes
   DIAL.rings = null; ui.logOpen = false; ui.full = false; $("miniFull").classList.remove("on"); for (const id of [...SHEETS, "end"]) $(id).hidden = true;
+  G.carry = null;
+  { const cnt = {}, size = sim.cfg.size; for (const f of sim.fish) if (!f.dead && !f.guest && !f.hidden && EcologySim.bodyLen(sim, f) <= size * T.carryMax) cnt[f.sp] = (cnt[f.sp] || 0) + 1;
+    let cand = Object.keys(cnt).filter((k) => cnt[k] >= 4).map(Number); if (cand.length < 3) cand = Object.keys(cnt).map(Number);
+    for (let i = cand.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [cand[i], cand[j]] = [cand[j], cand[i]]; }
+    G.tiles.filter((t) => t.tower).forEach((t, i) => { t.tower.want = cand[i % cand.length]; }); }
   Garden3D.clearProbes(); Garden3D.setDay({ W: FIELD.W, cx, cy, R: FIELD.R, td: depth(), plantUnit: 26, regions: G.regions, home: G.home, towers: G.tiles.filter((t) => t.tower).map((t) => ({ ref: t, lin: t.tower.lin, x: t.x, y: t.y })) });
   say("DAY " + String(G.day).padStart(2, "0") + " · THE GARDEN HAS REGROWN · " + G.energy + " ENERGY");
 }
@@ -538,6 +546,8 @@ function stepDrone(dt) {
   G.act = act;
   // the day strains: an omen appears somewhere in the garden every so often, heard or not
   if (G.t >= G.nextOmen) { G.nextOmen = G.t + T.omenEvery; const [x, y] = spot(G.tiles, 420, 200, 300), t = site("M" + (G.omens.length - 2), x, y); t.biome = regionAt(x, y).biome; G.tiles.push(t); addOmen(t, pick(G.lins)); }
+  // creatures shy from the drone, so catching one is a chase
+  if (!G.dive) for (const f of sim.fish) { if (f.dead || f.guest) continue; const dx = f.x - d.x, dy = f.y - d.y, dd = Math.hypot(dx, dy); if (dd > T.scareR || dd < 1) continue; if (EcologySim.bodyLen(sim, f) > sim.cfg.size * T.carryMax * 1.4) continue; const k = (1 - dd / T.scareR) * T.scareAcc * dt; f.vx += dx / dd * k; f.vy += dy / dd * k; }
   // nothing leaves the round field
   for (const f of sim.fish) { const fr = Math.hypot(f.x - cx, f.y - cx); if (fr > FIELD.R - 30 && !f.dead) { const nx = (f.x - cx) / fr, ny = (f.y - cx) / fr, out = f.vx * nx + f.vy * ny; if (out > 0) { f.vx -= nx * out * 1.6; f.vy -= ny * out * 1.6; } if (fr > FIELD.R) { f.x = cx + nx * FIELD.R; f.y = cx + ny * FIELD.R; } } }
 }
@@ -648,6 +658,9 @@ function ancientArt(lin) {
   return art;
 }
 // a creature's own drawing, small (for the log, to read a tower's carvings against). From its strokes; none for the few species kept only as ribbons.
+const wantThumb = (sp, w, h) => { const r = SP()[sp] && raw(sp), i = r ? ES.SPECIES.indexOf(r) : -1; return i < 0 ? "" : thumb(i, w, h); };
+const wantImgs = {};
+const wantImg = (sp) => { if (!wantImgs[sp]) { const im = new Image(); im.src = wantThumb(sp, 64, 24); wantImgs[sp] = im; } return wantImgs[sp]; };
 const thumbs = {};
 function thumb(rawIdx, w, h, upright) {
   const sp = ES.SPECIES[rawIdx]; if (!sp || !sp.strokes) return ""; const key = sp.key + w + (upright ? "u" : ""); if (thumbs[key]) return thumbs[key];
@@ -735,10 +748,11 @@ function hint() {
   if (!G || G.over) { h.textContent = ""; return; }
   h.textContent = G.dive ? "DIVING · WHAT IT CHASES IS AMBER · WHAT HUNTS IT IS RED" :
     m === "tag" ? "TAP A CENSUS DOT OR A CREATURE A PULSE LIT TO TAG IT" :
+    G.carry ? "CARRYING " + nameOf(G.carry.sp) + (towerWanting(G.carry.sp) ? " · IT IS WHAT TOWER " + towerWanting(G.carry.sp).name + " FEEDS ON · TAKE IT THERE AND DROP" : " · NO TOWER YOU HAVE FOUND WANTS IT · DROP IT OR KEEP LOOKING") :
     G.maw && !G.maw.leaving ? "SOMETHING HAS WOKEN · FIND ITS TOWER AND SEAL IT" :
     !G.moved ? "DRAG TO FLY THE DRONE · ITS OWN PULSE LIGHTS WHAT IS NEAR" :
     !G.dropped ? "DROP A SONAR OR CENSUS PROBE TO KEEP LISTENING HERE · THE MAP SHOWS WHAT IT HEARS" :
-    G.act && G.act.kind === "tower" && !G.opened.tower ? "A TOWER IS IN REACH · READ ITS CARVINGS" :
+    G.act && G.act.kind === "tower" && !G.opened.tower ? "A TOWER IS IN REACH · TAP IT TO SEE WHAT IT FEEDS ON" :
     G.energy <= 0 ? "OUT OF ENERGY · END THE DAY FROM THE LOG" : "";
 }
 const SHEETS = ["logSheet", "diveSheet", "towerSheet", "outpostSheet"];
@@ -748,6 +762,7 @@ document.querySelectorAll(".tool").forEach((b) => b.addEventListener("click", ()
   if (t === "log") { G.opened.log = true; ui.logOpen = !ui.logOpen; for (const id of SHEETS) $(id).hidden = true; $("logSheet").hidden = !ui.logOpen; if (ui.logOpen) renderLog(); setMode(null); b.classList.toggle("on", ui.logOpen); return; }
   if (t === "dive") { if (G.dive) return; ui.logOpen = false; const s = $("diveSheet"), was = s.hidden; for (const id of SHEETS) $(id).hidden = true; s.hidden = !was; if (!s.hidden) renderDive(); return; }
   for (const id of SHEETS) $(id).hidden = true; ui.logOpen = false;
+  if (t === "grab") { setMode(null); grabOrDrop(); return; }
   if (t === "sonar" || t === "census") { setMode(null); dropProbe(t); return; }
   setMode(t);
 }));
@@ -802,18 +817,43 @@ function tag(sp, f) {
 const doorGlyph = (doors) => `<svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true">${[[4, 4, 32, 4], [32, 4, 32, 32], [4, 32, 32, 32], [4, 4, 4, 32]].map((q, d) => doors[d]
   ? `<path d="M${q[0]} ${q[1]} L${q[0] + (q[2] - q[0]) * 0.28} ${q[1] + (q[3] - q[1]) * 0.28} M${q[0] + (q[2] - q[0]) * 0.72} ${q[1] + (q[3] - q[1]) * 0.72} L${q[2]} ${q[3]}" stroke="#E8B04A" stroke-width="1.4" fill="none"/>`
   : `<path d="M${q[0]} ${q[1]} L${q[2]} ${q[3]}" stroke="#ECE8DE" stroke-width="1.4" fill="none"/>`).join("")}</svg>`;
+/* ---------- the drone's hands: catch a creature, carry it, feed the tower that wants it ---------- */
+const towerWanting = (sp) => G.tiles.find((t) => t && t.tower && t.tower.seen && !t.tower.sealed && t.tower.want === sp);
+function grabOrDrop() {
+  if (!G || G.over || G.dive) return;
+  if (G.carry) return dropCarry();
+  const d = G.drone; let best = null, bd = T.grabR;
+  for (const f of sim.fish) { if (f.dead || f.hidden || f.guest) continue; const dd = Math.hypot(f.x - d.x, f.y - d.y); if (dd < bd) { bd = dd; best = f; } }
+  if (!best) { say("NOTHING WITHIN REACH · FLY CLOSER · THE DRONE'S LAMP SHOWS WHAT IS NEAR"); return; }
+  if (EcologySim.bodyLen(sim, best) > sim.cfg.size * T.carryMax) { say("TOO BIG TO LIFT · " + nameOf(best.sp)); tag(best.sp, best); return; }
+  const sp = best.sp; tag(sp, best); EcologySim.kill(sim, best); G.carry = { sp }; G.pinged.delete(best); miniDirty = true; hint();
+  say("CAUGHT · " + nameOf(sp) + " · CARRY IT TO A TOWER THAT FEEDS ON IT");
+}
+function dropCarry() {
+  const c = G.carry, d = G.drone, tw = G.tiles.find((t) => t && t.tower && t.tower.seen && !t.tower.sealed && Math.hypot(t.x - d.x, t.y - d.y) < T.feedR);
+  G.carry = null; hint();
+  if (tw && tw.tower.want === c.sp) { say("FED · " + nameOf(c.sp)); sealUp(tw); return; }
+  const f = EcologySim.spawnAt(sim, c.sp, d.x, d.y); if (f) { f.vx = Math.cos(d.ang) * 90; f.vy = Math.sin(d.ang) * 90; }
+  if (!tw) { say("RELEASED · " + nameOf(c.sp)); return; }
+  // the wrong creature: the tower refuses it, and is angered
+  G.health = Math.max(0, G.health - T.wrongHit / 2); G.ruled.push({ cell: tw.name, lin: tw.tower.lin });
+  say("REFUSED · TOWER " + tw.name + " DOES NOT FEED ON " + nameOf(c.sp) + " · IT STIRS");
+  G.omens.push({ lin: tw.tower.lin, name: pick(LINEAGES[tw.tower.lin].omens), seen: false });
+  if (!G.maw && !G.woke && G.omens.filter((o) => !sealedLin(o.lin)).length >= T.wakeFrom && Math.random() < 0.5) wake();
+}
 /* ---------- reading a tower ---------- */
 const nearDrone = (t) => Math.hypot(t.x - G.drone.x, t.y - G.drone.y) < T.reach;
 function openTower(t) {
   const s = $("towerSheet"), tw = t.tower; G.opened.tower = true;
   for (const id of SHEETS) $(id).hidden = true; ui.logOpen = false;
   s.innerHTML = `<h2>TOWER ${t.name}</h2><div class="sub">${tw.sealed ? "SEALED" : tw.cracked ? "CRACKED OPEN · WHAT IT HELD IS LOOSE" : "A RELIQUARY · SOMETHING IS SEALED INSIDE"}</div>
+    ${tw.sealed ? "" : `<div class="sec"><span>THIS TOWER FEEDS ON</span><span>${G.tagged.has(tw.want) ? nameOf(tw.want) : "NOT YET TAGGED"}</span></div><div class="want">${wantThumb(tw.want, 220, 70) ? `<img alt="" src="${wantThumb(tw.want, 220, 70)}">` : ""}</div>
+    <p class="note">Find that creature in the garden (sonar and the drone's lamp show them), catch it with GRAB, carry it here and press DROP within reach of the tower.</p>`}
     <div class="tower-fig"><img alt="The tower's elevation" src="${tw.img.src}"></div>
-    <p class="note">Its ornament is carved from the parts of the lineage it holds, and its silhouette belongs to that lineage too. Compare the carvings with the creatures in your log: a creature's order is its lineage.</p>
+    <p class="note">Its ornament is carved from the parts of the lineage it holds.</p>
     ${has("archive") && guide.ancients[tw.lin].sealed > (tw.sealed ? 1 : 0) ? `<p class="note ok">CARVING ARCHIVE · THIS SILHOUETTE HAS HELD THE ${tw.lin.toUpperCase()} BEFORE.</p>` : ""}
-    ${tw.sealed ? "" : nearDrone(t) ? `<button class="act go" id="towerSeal">SEAL THIS TOWER · ${T.claimCost} EN</button>` : `<p class="note">Fly the drone to the tower to seal it.</p>`}<button class="act plain" id="towerClose">CLOSE</button>`;
+    <button class="act plain" id="towerClose">CLOSE</button>`;
   s.hidden = false;
-  const b = $("towerSeal"); if (b) b.addEventListener("click", () => { s.hidden = true; openDial(t); });
   $("towerClose").addEventListener("click", () => { s.hidden = true; });
 }
 
@@ -866,7 +906,7 @@ function renderLog() {
   ${omens.length ? omens.map((t) => { const k = guide.ancients[t.omen.lin].omens[t.omen.name]; return row(t.omen.name, t.name + " · " + BIOMES[t.biome].name, k ? LINEAGES[t.omen.lin].name : "UNKNOWN SIGN", k ? "bad" : "unsure"); }).join("") : `<p class="note">An omen appears somewhere in the garden every half minute or so, and each tower carries one. You hear one when the drone or a probe comes in range. From the fifth on, each new omen may wake what a tower holds, whether you heard it or not. Sealing a tower quiets its lineage's omens.</p>`}
   <div class="sec"><span>TOWERS</span><span>${towers.length} OF 3 FOUND</span></div>
   ${towers.length ? towers.map((t) => `<div class="row"><div><div class="nm">TOWER ${t.name}</div><div class="meta">${t.tower.sealed ? "SEALED · " + LINEAGES[t.tower.lin].name : t.tower.cracked ? "CRACKED OPEN" : t.tower.seen ? "CARVINGS READABLE" : "NOT YET HEARD · PUT A PROBE ON IT"}</div></div><div class="val">${t.tower.seen ? `<button class="chip" data-tower="${G.tiles.indexOf(t)}">READ</button>` : ""}</div></div>`).join("") : `<p class="note">Three towers stand somewhere in today's garden. The drone's own pulse, or a probe, finds one when it comes in range.</p>`}
-  <button class="act go" id="openDial" ${towers.some((t) => !t.tower.sealed) ? "" : "disabled"}>${towers.some((t) => !t.tower.sealed) ? "OPEN THE SEAL DIAL" : "FIND A TOWER FIRST"}</button>
+  <p class="note">A tower is fed, not guessed: open it to see the creature it feeds on, catch one and drop it at the tower.</p>
   <div class="sec"><span>CODEX · THE SIX ANCIENTS</span><span>KEPT BETWEEN DAYS</span></div>
   ${LINS.map((L) => { const a = guide.ancients[L], nots = Object.keys(a.not).map((k) => FIXES[k]);
     const pic = a.named && ancientArt(L).src ? `<img class="anc" alt="" src="${ancientArt(L).src}">` : `<span class="anc"></span>`;
@@ -896,20 +936,21 @@ function syncVortices() {
 function stepStructs() { let ch = false; for (const st of G.structs) if (G.t >= st.until && !st.done) { st.done = true; ch = true; } if (ch) syncVortices(); }
 /* The claim: this tower holds that lineage, and this seal holds it.
    -> "ok" | "tool" (right lineage, wrong seal) | "wrong" (wrong lineage: the seal is weakened, as one more omen for what it really holds) | null */
+function sealUp(t) {   // a tower is fed (or the right seal is filed): it holds, its ancient is named and drawn back
+  const tw = t.tower, L = tw.lin, A = guide.ancients[L], fix = LINEAGES[L].seal, [x, y] = centre(t);
+  tw.sealed = true; G.sealed++; G.energy += T.sealGain; build(fix, L, true, x, y);
+  A.seal = fix; A.sealed++; A.named = true; for (const o of G.omens) if (o.lin === L && o.seen) A.omens[o.name] = 1;   // its signs are now known for what they are
+  guide.best = Math.max(guide.best, G.sealed); saveGuide();
+  if (G.maw && G.maw.lin === L) { G.maw.leaving = true; say("SEALED · " + LINEAGES[L].name + " IS DRAWN BACK INTO ITS TOWER"); }
+  else say("SEAL HOLDS · " + L.toUpperCase() + " · " + LINEAGES[L].name + " · +" + T.sealGain + " ENERGY");
+  if (G.sealed >= 3) setTimeout(() => endDay("quiet"), 1500);
+}
 function fileClaim(t, lin, fix) {
   if (!t || !t.tower || t.tower.sealed || G.energy < T.claimCost || !lin || !fix) return null;
   if (!nearDrone(t)) { say("FLY THE DRONE TO TOWER " + t.name + " TO SEAL IT"); return null; }
   G.energy -= T.claimCost;
   const tw = t.tower, L = tw.lin, A = guide.ancients[L], [x, y] = centre(t);
-  if (lin === L && fix === LINEAGES[L].seal) {
-    tw.sealed = true; G.sealed++; G.energy += T.sealGain; build(fix, L, true, x, y);
-    A.seal = fix; A.sealed++; A.named = true; for (const o of G.omens) if (o.lin === L && o.seen) A.omens[o.name] = 1;   // its signs are now known for what they are
-    guide.best = Math.max(guide.best, G.sealed); saveGuide();
-    if (G.maw && G.maw.lin === L) { G.maw.leaving = true; say("SEALED · " + LINEAGES[L].name + " IS DRAWN BACK INTO ITS TOWER"); }
-    else say("SEAL HOLDS · " + L.toUpperCase() + " · " + LINEAGES[L].name + " · +" + T.sealGain + " ENERGY");
-    if (G.sealed >= 3) setTimeout(() => endDay("quiet"), 1500);
-    return "ok";
-  }
+  if (lin === L && fix === LINEAGES[L].seal) { sealUp(t); return "ok"; }
   build(fix, lin, false, x, y);
   if (lin === L) { G.health = Math.max(0, G.health - T.wrongHit / 2); A.not[fix] = 1; saveGuide(); say("RIGHT LINEAGE · WRONG SEAL · " + FIXES[fix] + " DOES NOT HOLD " + L.toUpperCase()); return "tool"; }
   G.health = Math.max(0, G.health - T.wrongHit); G.ruled.push({ cell: t.name, lin });
@@ -1149,6 +1190,7 @@ function hud() {
   for (let i = 0; i < bars.length; i++) bars[i].classList.toggle("on", i < Math.round(G.health / 5));
   $("logN").textContent = n + " · " + G.tagged.size;
   document.querySelector('[data-tool="dive"]').disabled = G.samples < 1 && !G.dive;
+  { const b = $("grabBtn"); b.firstChild.nodeValue = G.carry ? "DROP" : "GRAB"; $("grabN").textContent = G.carry ? nameOf(G.carry.sp).slice(0, 12).toUpperCase() : "FREE"; b.classList.toggle("on", !!G.carry); }
   if (ui.logOpen && (hud.k = (hud.k || 0) + 1) % 8 === 0) renderLog();
 }
 for (let i = 0; i < 20; i++) $("meter").appendChild(document.createElement("b"));
@@ -1285,6 +1327,7 @@ function drawOverlay(time) {
   const holes = [];
   for (const p of G.probes) { const r = ringAt(p.x, p.y, p.r); if (r) holes.push([...r, p, 0]); }   // probes lift no fog: sonar shows through its pulses, census only as dots
   if (G.dive && G.dive.f) { const f = G.dive.f, r = ringAt(f.x, f.y, T.diveR); if (r) holes.push([...r, { type: "dive", pts: ringPts(f.x, f.y, T.diveR, (f.z || 0.5) * depth()), pts2: ringPts(f.x, f.y, T.diveR * 0.8, (f.z || 0.5) * depth()) }, 1]); }
+  if (!G.dive && G.drone && Garden3D.ok) { const d = G.drone, r = ringAt(d.x, d.y, T.nearView + 40); if (r) holes.push([...r, { type: "lamp", pts: ringPts(d.x, d.y, T.nearView + 40, gz()), pts2: ringPts(d.x, d.y, T.nearView, gz()) }, 0.95]); }   // the drone's own lamp
   for (const pl of G.pulses) { const pr = pulseR(pl), r = ringAt(pl.x, pl.y, pr); if (r) holes.push([...r, { type: "pulse", sq: tileQuad(pl.x, pl.y, 4, pl.r), pts: ringPts(pl.x, pl.y, pr, gz()), pts2: ringPts(pl.x, pl.y, pr * 0.8, gz()) }, 0.85 * pulseLit(pl)]); }
   ctx.save();
   // nothing shows through outside what the drone can sense. With the 3D ground the dark is a veil, not a wall: the ground and the towers show dimly, the creatures not at all (the frame draws none; the echoes do)
@@ -1332,6 +1375,8 @@ function drawOverlay(time) {
     if (t.tower && t.tower.seen) {
       const tw = t.tower, r = Garden3D.ok && Garden3D.S.kit ? null : stand(tw.img, t.x, t.y, 620, tw.sealed ? 0.55 : 1), f = P(t.x, t.y);
       if (f) { const lab = tw.sealed ? "SEALED" : tw.cracked ? "CRACKED" : "TOWER " + t.name; ctx.fillStyle = tw.sealed ? COL.green : tw.cracked ? COL.red : COL.amber; ctx.textAlign = "center"; ctx.fillText(lab, f[0], f[1] + 14); ctx.textAlign = "start";
+        if (!tw.sealed && tw.want != null) { const im = wantImg(tw.want); if (im.complete && im.naturalWidth) { ctx.globalAlpha = 0.9; ctx.drawImage(im, f[0] - 30, f[1] + 20, 60, 22); ctx.globalAlpha = 1; } }
+        if (G.carry && tw.want === G.carry.sp && !tw.sealed) { const a = P(G.drone.x, G.drone.y); if (a) { ctx.setLineDash([3, 5]); ctx.strokeStyle = COL.green; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(f[0], f[1]); ctx.stroke(); ctx.setLineDash([]); } }
         const rr = ringPts(t.x, t.y, 70, zd); if (rr) { ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 1; ringPath(rr); ctx.stroke(); } }
     }
     if (t.omen && t.omen.seen) { const o = P(t.x + (t.tower ? 150 : 0), t.y); if (o) { ctx.strokeStyle = COL.red; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(o[0], o[1] - 6); ctx.lineTo(o[0] + 6, o[1]); ctx.lineTo(o[0], o[1] + 6); ctx.lineTo(o[0] - 6, o[1]); ctx.closePath(); ctx.stroke(); ctx.fillStyle = COL.red; ctx.fillText(t.omen.name, o[0] + 10, o[1]); } }
@@ -1425,9 +1470,10 @@ function drawOverlay(time) {
 }
 
 /* ---------- the 3D: what a frame hands the ground, the machines, the drone and the probes ---------- */
-const SHAD = new Float32Array(5 * 96); let noFish = null;   // noFish: the sim with no creatures, for the frame
+const SHAD = new Float32Array(5 * 96); let noFish = null, nearFish = [];   // noFish: the sim with no creatures, for the frame
 function g3state(time, dt) {
-  const d = G.drone, W = sim.bounds.w, H = sim.bounds.h, fz = Garden3D.fz, probes = G.probes.filter((p) => !p.carried && (p.type === "sonar" || p.type === "census"));
+  const d = G.drone; nearFish = sim.fish.filter((f) => !f.dead && !f.hidden && Math.hypot(f.x - d.x, f.y - d.y) < T.nearView);   // the lamp shows what is near
+  const W = sim.bounds.w, H = sim.bounds.h, fz = Garden3D.fz, probes = G.probes.filter((p) => !p.carried && (p.type === "sonar" || p.type === "census"));
   const ccx = W / 2 + cam.panX, ccy = H / 2 + cam.panY, ys = Math.sin(cam.yaw * DEG), yc = Math.cos(cam.yaw * DEG), near = (a, b) => Math.hypot(a.x - ccx, a.y - ccy) - Math.hypot(b.x - ccx, b.y - ccy);
   const lamps = [{ x: d.x, y: d.y, z: fz - 90, radius: 520 }, { x: G.home.x, y: G.home.y, z: fz - 120, radius: 420 }];
   for (const p of probes.slice().sort(near).slice(0, 3)) lamps.push({ x: p.x, y: p.y, z: fz - 50, radius: p.r * 0.8 });
@@ -1457,7 +1503,7 @@ function frame(now) {
     const opt = { sim, time: now / 1000, worldW: sim.bounds.w, worldH: sim.bounds.h, dpr, camera, render: { carcasses: true, glow: 1.2, snow: true, waterAlpha: 1, lit: G && G.dive ? 0.8 : undefined } };   // in a dive the near water is lit evenly, as a lamp would
     t0 = pt();
     const g3 = Garden3D.ok && G && Garden3D.S.kit && !G.dive ? g3state(now / 1000, dt) : null;   // a dive is the tank's own water, as before
-    if (g3) { opt.under = (c) => Garden3D.under(c, g3); if (!G.dive) { if (!noFish || noFish._src !== sim) { noFish = Object.create(sim); Object.defineProperty(noFish, "fish", { value: [] }); noFish._src = sim; } opt.sim = noFish; } }   // the frame draws the ground; the creatures show only where a pulse has touched them
+    if (g3) { opt.under = (c) => Garden3D.under(c, g3); if (!G.dive) { if (!noFish || noFish._src !== sim) { noFish = Object.create(sim); Object.defineProperty(noFish, "fish", { get: () => nearFish }); noFish._src = sim; } opt.sim = noFish; } }   // the frame draws the ground; the creatures show only where a pulse has touched them
     if (R) { EcologyRender.frame(R, opt); const c = EcologyRender.camera(R, opt); lastVP = c.vp; if (g3) { Garden3D.after(R, c, g3, glC); Garden3D.drawDrone(c, g3); } else if (Garden3D.droneOk) Garden3D.drawDrone(c, { show: false, probes: [] }); }
     PERF.base += pt() - t0; t0 = pt();
     if (R2 && G && !G.over && G.pinged.size) drawEcho(echoSim(), now / 1000, opt);
@@ -1493,7 +1539,7 @@ function warmCores() {
 }
 $("loading").textContent = "SHAPING THE CREATURES";
 setTimeout(() => { warmCores(); $("loading").textContent = "READING THE KIT"; loadKit(() => { $("loading").hidden = true; showTitle(); requestAnimationFrame(frame); }); }, 30);
-window.__fp = { Garden3D, g3state, gz, cam, PERF, ui, drawMini, dropProbe, FIELD, MINI, droneArt, regionAt, snapCam(full) { if (full != null) { ui.full = !!full; $("miniFull").classList.toggle("on", ui.full); } for (let i = 0; i < 80; i++) updateCam(0.05); }, MODULES, buildModule, openOutpost, ancientArt, wake, addOmen, endDay, newDay, LINS, openDial, turnTo, lockDial, get DIAL() { return DIAL; }, get R2() { return R2; }, get G() { return G; }, get sim() { return sim; }, get KIT() { return KIT; }, T, LINEAGES, guide,
+window.__fp = { grabOrDrop, dropCarry, Garden3D, g3state, gz, cam, PERF, ui, drawMini, dropProbe, FIELD, MINI, droneArt, regionAt, snapCam(full) { if (full != null) { ui.full = !!full; $("miniFull").classList.toggle("on", ui.full); } for (let i = 0; i < 80; i++) updateCam(0.05); }, MODULES, buildModule, openOutpost, ancientArt, wake, addOmen, endDay, newDay, LINS, openDial, turnTo, lockDial, get DIAL() { return DIAL; }, get R2() { return R2; }, get G() { return G; }, get sim() { return sim; }, get KIT() { return KIT; }, T, LINEAGES, guide,
   zd: () => gz(), tag, startDive, fileClaim, wake, endDay, addOmen, renderLog, openTower, project, centre,
   advance(sec) { for (let i = 0; i < sec * 30 && G && !G.over; i++) step(1 / 30); } };   // for tests: run the game without drawing
 })();
