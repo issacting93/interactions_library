@@ -180,7 +180,7 @@ button:focus-visible { outline: 1px solid var(--t8-accent); outline-offset: 2px;
   </div>
   <div class="res">
     <div><small>ENERGY</small><span id="energy">10</span></div>
-    <div><small>KINDS TAGGED</small><span id="samples">0</span></div>
+    <div><small>KINDS TAGGED</small><span id="samples">0</span></div><div><small>SAVED</small><span id="savedN">0</span></div>
     <div><small>SEALED</small><span id="fixed">0/3</span></div>
   </div>
 </header>
@@ -763,7 +763,7 @@ function setMode(m) {
 }
 function hint() {
   const m = G && G.mode, h = $("hint");
-  if (G && !G.dive && !G.over) { h.textContent = G.carry ? "CARRYING " + nameOf(G.carry.sp) + " · TAP DROP TO LET IT GO" : KIND().name + " · " + KIND().hint; return; }
+  if (G && !G.dive && !G.over) { h.textContent = G.carry ? "CARRYING " + nameOf(G.carry.sp) + " · SAFE IN THE DRONE · TAP DROP TO SET IT DOWN" : KIND().name + " · " + KIND().hint; return; }
   if (!G || G.over) { h.textContent = ""; return; }
   h.textContent = G.dive ? "DIVING · WHAT IT CHASES IS AMBER · WHAT HUNTS IT IS RED" :
     m === "tag" ? "TAP A CENSUS DOT OR A CREATURE A PULSE LIT TO TAG IT" :
@@ -838,27 +838,29 @@ const doorGlyph = (doors) => `<svg viewBox="0 0 36 36" width="36" height="36" ar
   : `<path d="M${q[0]} ${q[1]} L${q[2]} ${q[3]}" stroke="#ECE8DE" stroke-width="1.4" fill="none"/>`).join("")}</svg>`;
 /* ---------- the drone's hands: catch a creature, carry it, feed the tower that wants it ---------- */
 const towerWanting = (sp) => G.tiles.find((t) => t && t.tower && t.tower.seen && !t.tower.sealed && t.tower.want === sp);
-function grabOrDrop() {
+function grabOrDrop() {   // the lab's hands: the same creature is held, alive, and let go unharmed. Nothing is killed or spawned.
   if (!G || G.over || G.dive) return;
   if (G.carry) return dropCarry();
   const d = G.drone; let best = null, bd = T.grabR;
   for (const f of sim.fish) { if (f.dead || f.hidden || f.guest) continue; const dd = Math.hypot(f.x - d.x, f.y - d.y); if (dd < bd) { bd = dd; best = f; } }
-  if (!best) { say("NOTHING WITHIN REACH · FLY CLOSER · THE DRONE'S LAMP SHOWS WHAT IS NEAR"); return; }
+  if (!best) { say("NOTHING WITHIN REACH · FLY CLOSER"); return; }
   if (EcologySim.bodyLen(sim, best) > sim.cfg.size * T.carryMax) { say("TOO BIG TO LIFT · " + nameOf(best.sp)); tag(best.sp, best); return; }
-  const sp = best.sp; tag(sp, best); EcologySim.kill(sim, best); G.carry = { sp }; G.pinged.delete(best); miniDirty = true; hint();
-  say("CAUGHT · " + nameOf(sp) + " · CARRY IT TO A TOWER THAT FEEDS ON IT");
+  const f = best, rescued = !!f.caught;
+  if (f.caught) { f.caught.holding = null; f.caught.target = null; f.caught = null; }      // taken from a hunter's jaws: a rescue
+  if (f.holding) { f.holding.caught = null; f.holding = null; }                            // and it lets go of whatever it held
+  for (const o of sim.fish) if (o.target === f) o.target = null;                           // hunters lose it
+  const i = sim.fish.indexOf(f); if (i >= 0) sim.fish.splice(i, 1);                        // out of the water while held, so nothing hunts it
+  tag(f.sp, f); G.carry = { sp: f.sp, f }; G.pinged.delete(f); LAB.saved = (LAB.saved || 0) + (rescued ? 1 : 0); hint();
+  say((rescued ? "RESCUED · " : "HOLDING · ") + nameOf(f.sp) + (rescued ? " · TAKEN FROM A HUNTER" : ""));
 }
 function dropCarry() {
-  const c = G.carry, d = G.drone, tw = G.tiles.find((t) => t && t.tower && t.tower.seen && !t.tower.sealed && Math.hypot(t.x - d.x, t.y - d.y) < T.feedR);
-  G.carry = null; hint();
-  if (tw && tw.tower.want === c.sp) { say("FED · " + nameOf(c.sp)); sealUp(tw); return; }
-  const f = EcologySim.spawnAt(sim, c.sp, d.x, d.y); if (f) { f.vx = Math.cos(d.ang) * 90; f.vy = Math.sin(d.ang) * 90; }
-  if (!tw) { say("RELEASED · " + nameOf(c.sp)); return; }
-  // the wrong creature: the tower refuses it, and is angered
-  G.health = Math.max(0, G.health - T.wrongHit / 2); G.ruled.push({ cell: tw.name, lin: tw.tower.lin });
-  say("REFUSED · TOWER " + tw.name + " DOES NOT FEED ON " + nameOf(c.sp) + " · IT STIRS");
-  G.omens.push({ lin: tw.tower.lin, name: pick(LINEAGES[tw.tower.lin].omens), seen: false });
-  if (!G.maw && !G.woke && G.omens.filter((o) => !sealedLin(o.lin)).length >= T.wakeFrom && Math.random() < 0.5) wake();
+  const c = G.carry, d = G.drone; G.carry = null; hint(); if (!c) return;
+  const f = c.f; if (!f || f.dead) return;
+  f.x = d.x + Math.cos(d.ang) * 40; f.y = d.y + Math.sin(d.ang) * 40; f.ang = d.ang; f.vx = Math.cos(d.ang) * 60; f.vy = Math.sin(d.ang) * 60; f.target = null; f.fade = 1;
+  for (let k = 0; k < f.chain.length; k += 2) { f.chain[k] = f.x - Math.cos(f.ang) * k * 4; f.chain[k + 1] = f.y - Math.sin(f.ang) * k * 4; }
+  if (f.cz) f.cz.fill((f.z || 0.5) * depth());
+  sim.fish.push(f); LAB.safe.set(f, G.t + 4);                                                 // set down, and kept safe for a few seconds
+  say("RELEASED UNHARMED · " + nameOf(f.sp));
 }
 /* ---------- reading a tower ---------- */
 const nearDrone = (t) => Math.hypot(t.x - G.drone.x, t.y - G.drone.y) < T.reach;
@@ -1194,14 +1196,16 @@ function step(dt) {
   if (!G || G.over) return;
   G.t += dt;
   EcologySim.step(sim, dt); EcologyDiet.step(diet, dt);
-  autoMove(); autoUse(dt); stepDrone(dt); stepLab(dt); labFx(dt); sense(dt); stepDive(dt); stepPulses(); stepReveal(); stepStructs(); stepMaw(dt);
+  autoMove(); autoUse(dt); stepDrone(dt); stepLab(dt); labFx(dt);
+  if (G.carry && G.carry.f) { const f = G.carry.f; f.x = G.drone.x; f.y = G.drone.y; }
+  for (const [f, until] of LAB.safe) { if (G.t > until || f.dead) { LAB.safe.delete(f); continue; } if (f.caught) { f.caught.holding = null; f.caught.target = null; f.caught.full = Math.max(f.caught.full || 0, 4); f.caught = null; } }   // a hunter that strikes in the safe window loses its grip sense(dt); stepDive(dt); stepPulses(); stepReveal(); stepStructs(); stepMaw(dt);
   if (!G.maw && G.health < 100) G.health = Math.min(100, G.health + dt * 0.4);
   if (G.health <= 0) { G.health = 0; collapse(); }
 }
 function hud() {
   const t = G.t, m = Math.floor(t / 60), s = Math.floor(t % 60);
   $("dayLbl").textContent = "DAY " + String(G.day).padStart(2, "0"); $("clock").textContent = String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
-  $("energy").textContent = G.energy; $("samples").textContent = G.tagged.size; $("fixed").textContent = G.sealed + "/3";
+  $("energy").textContent = G.energy; $("samples").textContent = G.tagged.size; $("savedN").textContent = LAB.saved || 0; $("fixed").textContent = G.sealed + "/3";
   const bars = $("meter").children, st = $("status"), n = omensSeen(), awake = G.maw && !G.maw.leaving;
   const cls = awake || G.health < 35 ? "bad" : n >= T.wakeFrom || G.health < 70 ? "warn" : "";
   st.className = "status " + cls; $("meter").className = "meter " + cls;
@@ -1516,7 +1520,7 @@ const KINDS = {
   shell:    { name: "SHELL",    seed: 12, speed: 300, view: 200, lamp: 380, scareR: 0,   scareAcc: 0,   grabR: 120, carryMax: 1.6, act: "SCAN",  push: [70, 0.4],
     hint: "LIDAR SWEEPS A BEAM ROUND · IT LIGHTS ONLY WHAT THE BEAM PASSES · QUIET, NOTHING FLEES · SCAN TAGS EVERY KIND NEAR" },
   servitor: { name: "SERVITOR", seed: 3,  speed: 190, view: 380, lamp: 620, scareR: 300, scareAcc: 380, grabR: 120, carryMax: 1.6, act: "FLARE", push: [330, 2],
-    hint: "HEAT SHOWS ONLY THE WARM (BIG OR FAST) · THE BIG ONES COME FOR ITS WARMTH, THE SMALL FLEE · FLARE BLASTS EVERYTHING AWAY" },
+    hint: "HEAT SHOWS ONLY THE WARM (BIG OR FAST) · A DECOY: THE BIG COME TO ITS WARMTH AND LEAVE THE SMALL ALONE · FLARE SHOOS EVERYTHING BACK, UNHARMED" },
   warden:   { name: "WARDEN",   seed: 5,  speed: 140, view: 180, lamp: 400, scareR: 0,   scareAcc: 0,   grabR: 190, carryMax: 6,   act: "LIFT",  push: [110, 1.3],
     hint: "TOUCH FEELS ONLY WHAT IS WITHIN REACH, IN DETAIL · SLOW AND GENTLE: THE SMALL COME CLOSE · LIFT CAN CARRY EVEN THE BIG" },
   lancer:   { name: "LANCER",   seed: 9,  speed: 380, view: 260, lamp: 460, scareR: 420, scareAcc: 520, grabR: 120, carryMax: 1.6, act: "BEAM",  push: [280, 2.6],
@@ -1556,19 +1560,30 @@ function labAct(down) {
   }
   if (k === "servitor") {
     if (G.t - LAB.flare < 3) return; LAB.flare = G.t; let n = 0;
-    for (const f of sim.fish) { if (f.dead || f.hidden) continue; const dx = f.x - d.x, dy = f.y - d.y, dd = Math.hypot(dx, dy); if (dd > 440 || dd < 1) continue; const m = Math.max(0.3, 1 - dd / 440) * 900 / Math.max(1, EcologySim.bodyLen(sim, f) / sim.cfg.size); f.vx += dx / dd * m; f.vy += dy / dd * m; n++; labReveal(f, 1); }
+    for (const f of sim.fish) { if (f.dead || f.hidden) continue; const dx = f.x - d.x, dy = f.y - d.y, dd = Math.hypot(dx, dy); if (dd > 440 || dd < 1) continue; const m = Math.min(480, Math.max(0.3, 1 - dd / 440) * 700 / Math.max(1, EcologySim.bodyLen(sim, f) / sim.cfg.size)); f.vx += dx / dd * m; f.vy += dy / dd * m; n++; labReveal(f, 1); }
     ringAdd(d.x, d.y, 440, "255,138,61", 0.9, 3); ringAdd(d.x, d.y, 300, "255,200,120", 0.7, 2); for (let q = 0; q < 36; q++) { const a = q / 36 * 6.283; fxAdd({ x: d.x, y: d.y, h: 15, vx: Math.cos(a) * 520, vy: Math.sin(a) * 520, vh: 30, life: 0.8, size: 2.2, col: "255,138,61", drag: 3 }); }
     for (const f of sim.fish) if (!f.dead && !f.hidden && Math.hypot(f.x - d.x, f.y - d.y) < 440) markAdd(f, "255,138,61", "", 0.9);
-    say("FLARE · " + n + " CREATURES BLASTED AWAY"); return;
+    say("FLARE · " + n + " CREATURES SHOOED BACK"); return;
+  }
+}
+const GUARD = { watcher: 340, shell: 260, servitor: 420, warden: 260, lancer: 300 };
+function guard(dt) {   // every drone guards the creatures round it: hunters lose their mark, and a creature already caught is freed
+  const d = G.drone, R = GUARD[LAB.kind];
+  for (const f of sim.fish) {
+    if (f.dead) continue; const dd = Math.hypot(f.x - d.x, f.y - d.y);
+    if (f.caught && dd < R) { const h = f.caught; h.holding = null; h.target = null; f.caught = null; const dx = h.x - d.x, dy = h.y - d.y, m = Math.hypot(dx, dy) || 1; h.vx += dx / m * 260; h.vy += dy / m * 260; h.full = Math.max(h.full || 0, 4);   // the hunter backs off and rests
+      if (!LAB.safe.has(f)) LAB.saved = (LAB.saved || 0) + 1; LAB.safe.set(f, G.t + 4); ringAdd(f.x, f.y, 90, "91,227,154", 0.7, 2); markAdd(f, "91,227,154", "SAVED", 1.6); say("SAVED · " + nameOf(f.sp) + " · FREED FROM " + nameOf(h.sp)); continue; }
+    const t = f.target; if (t && !t.dead && (Math.hypot(t.x - d.x, t.y - d.y) < R || LAB.safe.has(t))) { f.target = null; if (!LAB.marks.some((m) => m.f === f)) markAdd(f, "255,77,94", "", 0.6); }
   }
 }
 function stepLab(dt) {
+  guard(dt);
   const d = G.drone, k = LAB.kind, size = sim.cfg.size, fish = sim.fish.filter((f) => !f.dead && !f.hidden && !f.guest);
   const own = G.probes.find((p) => p.carried);
   if (k === "watcher" && own && own.nextPing !== LAB.lastPing) { LAB.lastPing = own.nextPing; for (const f of fish) { const dx = f.x - d.x, dy = f.y - d.y, dd = Math.hypot(dx, dy); if (dd < 360 && dd > 1 && EcologySim.bodyLen(sim, f) < size * 1.3) { f.vx += dx / dd * 160; f.vy += dy / dd * 160; } } }   // each ping startles the small
   if (k === "shell") { LAB.sweep += dt * 2.6; for (const f of fish) { const dx = f.x - d.x, dy = f.y - d.y, dd = Math.hypot(dx, dy); if (dd > 560) continue; const df = Math.atan2(Math.sin(Math.atan2(dy, dx) - LAB.sweep), Math.cos(Math.atan2(dy, dx) - LAB.sweep)); if (Math.abs(df) < 0.13) labReveal(f, 1); } }
   if (k === "servitor") for (const f of fish) { const dx = f.x - d.x, dy = f.y - d.y, dd = Math.hypot(dx, dy); if (dd > 560 || dd < 1 || !WARM(f)) continue; labReveal(f, 1 - dd / 560 * 0.9);
-    if (EcologySim.bodyLen(sim, f) > size * 1.3 && dd > 90) { f.vx -= dx / dd * 170 * dt; f.vy -= dy / dd * 170 * dt; } }   // the big come for its warmth
+    if (EcologySim.bodyLen(sim, f) > size * 1.3 && dd > 90) { f.vx -= dx / dd * 170 * dt; f.vy -= dy / dd * 170 * dt; } }   // a decoy: the big come to its warmth, and its guard keeps them off the small   // the big come for its warmth
   if (k === "warden") for (const f of fish) { const dx = f.x - d.x, dy = f.y - d.y, dd = Math.hypot(dx, dy); if (dd > 380 || dd < 1) continue;
     if (dd < 150) { labReveal(f, 1); if (!G.tagged.has(f.sp)) tag(f.sp, f); }
     if (EcologySim.bodyLen(sim, f) < size * 1.3) { if (dd > 110) { f.vx -= dx / dd * 120 * dt; f.vy -= dy / dd * 120 * dt; } else { f.vx *= 1 - dt * 2; f.vy *= 1 - dt * 2; } } }   // the small are curious, then settle
@@ -1587,7 +1602,7 @@ function labPush(d) {
 const labScan = () => Math.max(0, 1 - (G.t - Math.max(LAB.scanT, LAB.flare, LAB.grabT)) / 0.9, LAB.kind === "lancer" && LAB.held ? 0.55 : 0, LAB.kind === "warden" && nearestFish(G.drone, 150) ? 0.3 : 0);
 
 /* ---------- feedback: the arms (IK), the body's gaze and plates, and effects on the ground for everything a drone does ---------- */
-LAB.fx = []; LAB.rings = []; LAB.marks = []; LAB.grabT = -9; LAB.reach = null; LAB.armS = null; LAB.hitT = 0; LAB.dt = 0.016;
+LAB.safe = new Map(); LAB.fx = []; LAB.rings = []; LAB.marks = []; LAB.grabT = -9; LAB.reach = null; LAB.armS = null; LAB.hitT = 0; LAB.dt = 0.016;
 const fxAdd = (o) => LAB.fx.push(Object.assign({ life: 1, age: 0, h: 0, vh: 0, vx: 0, vy: 0, size: 2, col: "232,176,74" }, o));
 const ringAdd = (x, y, r, col, life, w) => LAB.rings.push({ x, y, r, col, life: life || 0.9, age: 0, w: w || 1.6 });
 const markAdd = (f, col, label, life) => { LAB.marks = LAB.marks.filter((m) => m.f !== f); LAB.marks.push({ f, col, label, life: life || 1.4, age: 0 }); };
