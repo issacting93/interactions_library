@@ -1456,9 +1456,9 @@ function frame(now) {
     const camera = { tilt: cam.tilt, yaw: cam.yaw, zoom: cam.zoom, panX: cam.panX, panY: cam.panY, z: cam.z };
     const opt = { sim, time: now / 1000, worldW: sim.bounds.w, worldH: sim.bounds.h, dpr, camera, render: { carcasses: true, glow: 1.2, snow: true, waterAlpha: 1, lit: G && G.dive ? 0.8 : undefined } };   // in a dive the near water is lit evenly, as a lamp would
     t0 = pt();
-    const g3 = Garden3D.ok && G && Garden3D.S.kit ? g3state(now / 1000, dt) : null;
+    const g3 = Garden3D.ok && G && Garden3D.S.kit && !G.dive ? g3state(now / 1000, dt) : null;   // a dive is the tank's own water, as before
     if (g3) { opt.under = (c) => Garden3D.under(c, g3); if (!G.dive) { if (!noFish || noFish._src !== sim) { noFish = Object.create(sim); Object.defineProperty(noFish, "fish", { value: [] }); noFish._src = sim; } opt.sim = noFish; } }   // the frame draws the ground; the creatures show only where a pulse has touched them
-    if (R) { EcologyRender.frame(R, opt); const c = EcologyRender.camera(R, opt); lastVP = c.vp; if (g3) { Garden3D.after(R, c, g3, glC); Garden3D.drawDrone(c, g3); } }
+    if (R) { EcologyRender.frame(R, opt); const c = EcologyRender.camera(R, opt); lastVP = c.vp; if (g3) { Garden3D.after(R, c, g3, glC); Garden3D.drawDrone(c, g3); } else if (Garden3D.droneOk) Garden3D.drawDrone(c, { show: false, probes: [] }); }
     PERF.base += pt() - t0; t0 = pt();
     if (R2 && G && !G.over && G.pinged.size) drawEcho(echoSim(), now / 1000, opt);
     PERF.echo += pt() - t0; t0 = pt();
