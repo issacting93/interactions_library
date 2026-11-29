@@ -159,12 +159,12 @@
       D.mats = [std({ color: 0xb4bcc6, metalness: 0.4, roughness: 0.42 }), std({ color: 0x56606a, metalness: 0.45, roughness: 0.5 }), std({ color: 0xc9d0d8, metalness: 0.4, roughness: 0.36 }),
         new THREE.MeshBasicMaterial({ color: 0x5be3ff, side: THREE.DoubleSide, toneMapped: false }), std({ color: 0x103845, metalness: 0.1, roughness: 0.15, transparent: true, opacity: 0.45 }), std({ color: 0x2b3036, metalness: 0.7, roughness: 0.5 })];
       const matFor = (g) => D.mats[g] || D.mats[1];
-      const make = (seed, kind) => { const R = DroneKit.roll(seed, kind, pool), rig = DroneRig.create(R, parts, { groups: GROUPS, matFor }); rig.root.matrixAutoUpdate = false; rig.root.frustumCulled = false; D.scene.add(rig.root); return rig; };
-      D.make = make; D.rig = make(7, 'watcher'); D.rig.assemble(+1); D.ok = true; resize3(glCanvas.width, glCanvas.height);
+      const make = (seed, kind, tweak) => { const R = DroneKit.roll(seed, kind, pool); if (tweak) tweak(R, pool); const rig = DroneRig.create(R, parts, { groups: GROUPS, matFor }); rig.root.matrixAutoUpdate = false; rig.root.frustumCulled = false; D.scene.add(rig.root); return rig; };
+      D.make = make; D.rig = make(7, 'watcher', window.__droneTweak); D.rig.assemble(+1); D.ok = true; resize3(glCanvas.width, glCanvas.height);
     } catch (e) { console.warn('3D drone unavailable', e); D.ok = false; }
     return D.ok;
   }
-  function setDroneKind(kind, seed) { if (!D.ok || !D.make) return false; try { const old = D.rig; D.scene.remove(old.root); old.dispose(); D.rig = D.make(seed, kind); D.rig.assemble(+1); return true; } catch (e) { console.warn('drone kind', e); return false; } }
+  function setDroneKind(kind, seed, tweak) { if (!D.ok || !D.make) return false; try { const old = D.rig; D.scene.remove(old.root); old.dispose(); D.rig = D.make(seed, kind, tweak); D.rig.assemble(+1); return true; } catch (e) { console.warn('drone kind', e); return false; } }
   function resize3(w, h) { if (D.ok) D.renderer.setSize(Math.max(2, w), Math.max(2, h), false); }
   // the drone's matrix: the model's y is up (tank -z), its z the way it heads. s: tank units a metre
   function place(rig, x, y, z, ang, s) {
@@ -177,7 +177,7 @@
     const e = c.eye, vp = new Float32Array(c.vp); for (let k = 0; k < 4; k++) { vp[k * 4 + 1] += (c.shift || 0) * vp[k * 4 + 3]; vp[k * 4] += (c.shiftX || 0) * vp[k * 4 + 3]; }
     cam.matrixWorld.fromArray(trans(e[0], e[1], e[2])); cam.matrixWorldInverse.fromArray(trans(-e[0], -e[1], -e[2])); cam.projectionMatrix.fromArray(mul(vp, trans(e[0], e[1], e[2]))); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     const dt = Math.min(0.05, st.dt || 0.016), d = st.drone, ext = D.rig.extent || 1.5; D.scale = 104 / ext;
-    D.rig.update(dt, { t: st.time, anim: true, gx: d.gx || 0, gy: d.gy || 0, scan: d.scan || 0 });
+    D.rig.update(dt, { t: st.time, anim: true, gx: d.gx || 0, gy: d.gy || 0, scan: d.scan || 0, armTarget: d.armTarget });
     place(D.rig, d.x, d.y, S.fz - D.hover - Math.sin(st.time * 2.1) * 4, d.ang, D.scale);
     const live = new Set();
     for (const p of st.probes) { live.add(p); let q = D.probes.get(p);

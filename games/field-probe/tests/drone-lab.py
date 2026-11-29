@@ -41,6 +41,18 @@ async def main():
                 await pg.screenshot(path=f"{OUT}/dl-{k}-2.png")
             if k == "lancer": await pg.evaluate("__fp.labAct(false)")
         await pg.keyboard.down("d"); await pg.evaluate("__fp.advance(1)"); await pg.keyboard.up("d")
+        # feedback: arms and effects mid-action, for each kind
+        for k in ["watcher", "shell", "servitor", "warden", "lancer"]:
+            await pg.click(f'.lb[data-k="{k}"]'); await pg.wait_for_timeout(400)
+            await pg.evaluate("__fp.G.drone.ang = 0"); await pg.evaluate(SET); await pg.evaluate("__fp.advance(0.4)")
+            arms = await pg.evaluate("(() => { const r = __fp.Garden3D.D.rig; return r.arms.length; })()")
+            if k == "lancer": await pg.evaluate("__fp.labAct(true)")
+            else: await pg.evaluate("__fp.labAct(true)")
+            await pg.evaluate("__fp.advance(0.35)"); await pg.wait_for_timeout(250)
+            print(k, "arms", arms, "fx", await pg.evaluate("[__fp.LAB.fx.length, __fp.LAB.rings.length, __fp.LAB.marks.length]"))
+            await pg.screenshot(path=f"{OUT}/dl-fx-{k}.png")
+            if k == "lancer": await pg.evaluate("__fp.labAct(false)")
+            if k in ("watcher", "warden"): await pg.evaluate("__fp.labAct(true)")
         # auto move: it flies itself, and a key takes over
         for k in ["watcher", "warden", "lancer"]:
             await pg.click(f'.lb[data-k="{k}"]'); p0 = await pg.evaluate("[__fp.G.drone.x, __fp.G.drone.y]")

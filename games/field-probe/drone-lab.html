@@ -521,7 +521,7 @@ function newDay() {
   // habitats: the landing ground round the outpost, then eight more, each its own kind of place
   const kinds = Object.keys(BIOMES).filter((b) => b !== "landing").sort(() => Math.random() - 0.5);
   G.regions.push({ x: cx, y: cy, biome: "landing", size: 700, res: residents("landing"), deco: [], seen: true });
-  for (let k = 0; k < 8; k++) { const [x, y] = spot(G.regions, 780, 380, 0), biome = kinds[k % kinds.length]; G.regions.push({ x, y, biome, size: 1050, res: residents(biome), deco: makeDeco(biome, (seed + k * 7919) >>> 0), seen: false }); }
+  for (let k = 0; k < 8; k++) { const [x, y] = spot(G.regions, 780, 380, 0), biome = kinds[k % kinds.length]; G.regions.push({ x, y, biome, size: 1050, res: residents(biome), deco: [], seen: false }); }
   const want = Array(n).fill(0);
   for (const g of G.regions) for (const q of g.res) { want[q.sp] += q.n; for (let k = 0; k < q.n; k++) { const p = within(g); EcologySim.spawnAt(sim, q.sp, p.x, p.y, 0.2 + Math.random() * 0.6); } }
   SP().forEach((sp, i) => { sim.pop[sp.key] = (want[i] + 0.01) * sim.POP_TOTAL / cfg.count; });
@@ -1195,7 +1195,7 @@ function step(dt) {
   if (!G || G.over) return;
   G.t += dt;
   EcologySim.step(sim, dt); EcologyDiet.step(diet, dt);
-  autoMove(); stepDrone(dt); stepLab(dt); sense(dt); stepDive(dt); stepPulses(); stepReveal(); stepStructs(); stepMaw(dt);
+  autoMove(); stepDrone(dt); stepLab(dt); labFx(dt); sense(dt); stepDive(dt); stepPulses(); stepReveal(); stepStructs(); stepMaw(dt);
   if (!G.maw && G.health < 100) G.health = Math.min(100, G.health + dt * 0.4);
   if (G.health <= 0) { G.health = 0; collapse(); }
 }
@@ -1381,7 +1381,7 @@ function drawOverlay(time) {
   { const e = ringPts(FC, FC, FIELD.R, zd); if (e) { ctx.strokeStyle = "rgba(236,232,222,.3)"; ctx.lineWidth = 1.2; ringPath(e); ctx.stroke(); } }
   const unit = (x, y) => { const a = P(x, y), b = P(x + 100, y); return a && b ? Math.hypot(b[0] - a[0], b[1] - a[1]) / 100 : 0; };   // px per tank unit, at that place
   for (const g of G.regions) {
-    const mid = P(g.x, g.y); if (!mid || !g.deco.length) continue; const span = g.size * unit(g.x, g.y); if (mid[0] < -span || mid[0] > cssW + span || mid[1] < -span || mid[1] > cssH + span) continue;
+    const mid = P(g.x, g.y); if (!mid) continue; const span = g.size * unit(g.x, g.y); if (mid[0] < -span || mid[0] > cssW + span || mid[1] < -span || mid[1] > cssH + span) continue;
     const x0 = g.x - g.size / 2, y0 = g.y - g.size / 2, lit = G.probes.some((p) => Math.hypot(p.x - g.x, p.y - g.y) < p.r + g.size * 0.35);
     ctx.strokeStyle = COL.ink; ctx.globalAlpha = lit ? 0.3 : 0.16; ctx.lineWidth = 1; ctx.beginPath();
     for (const lvl of g.deco) { const q = lvl.seg; for (let i = 0; i < q.length; i += 4) { const a = P(x0 + q[i] * g.size, y0 + q[i + 1] * g.size), b = P(x0 + q[i + 2] * g.size, y0 + q[i + 3] * g.size); if (a && b) { ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); } } }
@@ -1401,7 +1401,7 @@ function drawOverlay(time) {
     }
     if (t.omen && t.omen.seen) { const o = P(t.x + (t.tower ? 150 : 0), t.y); if (o) { ctx.strokeStyle = COL.red; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(o[0], o[1] - 6); ctx.lineTo(o[0] + 6, o[1]); ctx.lineTo(o[0], o[1] + 6); ctx.lineTo(o[0] - 6, o[1]); ctx.closePath(); ctx.stroke(); ctx.fillStyle = COL.red; ctx.fillText(t.omen.name, o[0] + 10, o[1]); } }
   }
-  if (!G.dive) labOverlay(P, zd);
+  if (!G.dive) { labOverlay(P, zd); labDrawFx(P, zd); }
   // the drone: a ring on the ground under it, a tick the way it is heading, and the drone itself hovering above
   if (!G.dive) {
     const d = G.drone, f = P(d.x, d.y), u = unit(d.x, d.y), gr = ringPts(d.x, d.y, 34, zd), hd = P(d.x + Math.cos(d.ang) * 70, d.y + Math.sin(d.ang) * 70);
@@ -1527,6 +1527,7 @@ const KIND = () => KINDS[LAB.kind];
 const BEAM = { len: 900, half: 45 };
 const WARM = (f) => EcologySim.bodyLen(sim, f) > sim.cfg.size * 1.1 || Math.hypot(f.vx, f.vy) > 60;
 function labReveal(f, a) { G.pinged.set(f, G.t - T.pingFade * (1 - Math.max(0.05, Math.min(1, a)))); }
+window.__droneTweak = (R, pool) => { if (!R.arms || R.arms.n < 2) R.arms = Object.assign(R.arms || {}, { n: 2, segs: 3, len: 1.5, tip: (R.arms && R.arms.tip) || (pool.tip && pool.tip[0]) }); };
 function setKind(k) {
   if (!KINDS[k]) return; if (G && G.carry) dropCarry();
   LAB.kind = k; const K = KINDS[k];
@@ -1534,7 +1535,7 @@ function setKind(k) {
   document.querySelectorAll(".lb").forEach((b) => b.classList.toggle("on", b.dataset.k === k));
   $("labact").textContent = K.act; LAB.held = false; $("labact").classList.remove("on");
   if (G) { const own = G.probes.find((p) => p.carried); if (own) { own.nextPing = k === "watcher" ? G.t + 0.3 : 1e12; own.r = k === "watcher" ? 360 : own.r; } G.pinged.clear(); }
-  if (Garden3D.droneOk) Garden3D.setDroneKind(k, K.seed);
+  if (Garden3D.droneOk) Garden3D.setDroneKind(k, K.seed, window.__droneTweak); LAB.armS = null;
   hint();
 }
 window.__labSetKind = setKind;
@@ -1542,15 +1543,23 @@ function labAct(down) {
   if (!G || G.over) return; const k = LAB.kind, d = G.drone;
   if (k === "lancer") { LAB.held = down; $("labact").classList.toggle("on", down); return; }
   if (!down) return;
-  if (k === "watcher" || k === "warden") { grabOrDrop(); $("labact").textContent = G.carry ? "DROP" : KIND().act; return; }
+  if (k === "watcher" || k === "warden") {
+    const had = !!G.carry, tgt = had ? null : nearestFish(d, T.grabR); grabOrDrop(); $("labact").textContent = G.carry ? "DROP" : KIND().act; LAB.grabT = G.t;
+    if (!had && G.carry && tgt) { LAB.reach = { x: tgt.x, y: tgt.y, z: wz(tgt), t0: G.t }; ringAdd(tgt.x, tgt.y, 70, "91,227,154", 0.6, 1.6); for (let q = 0; q < 10; q++) fxAdd({ x: tgt.x, y: tgt.y, h: 10, vx: Math.cos(q) * 90, vy: Math.sin(q) * 90, vh: 40, life: 0.6, size: 1.8, col: "91,227,154", drag: 2 }); }
+    else if (had && !G.carry) { ringAdd(d.x, d.y, 90, "91,227,154", 0.6, 1.4); }
+    else if (!had && !G.carry) { LAB.reach = { x: d.x + Math.cos(d.ang) * 160, y: d.y + Math.sin(d.ang) * 160, z: Garden3D.fz - 30, t0: G.t }; }
+    return; }
   if (k === "shell") {
     if (G.t - LAB.scanT < 2) return; LAB.scanT = G.t;
     const seen = new Map(); for (const f of sim.fish) if (!f.dead && !f.hidden && Math.hypot(f.x - d.x, f.y - d.y) < 300) { seen.set(f.sp, (seen.get(f.sp) || 0) + 1); if (!G.tagged.has(f.sp)) tag(f.sp, f); labReveal(f, 1); }
+    ringAdd(d.x, d.y, 300, "92,200,224", 1.0, 2); for (const f of sim.fish) if (!f.dead && !f.hidden && Math.hypot(f.x - d.x, f.y - d.y) < 300) markAdd(f, "92,200,224", nameOf(f.sp), 2.2);
     say(seen.size ? "SCANNED " + seen.size + " KINDS · " + [...seen].slice(0, 3).map(([sp, n]) => nameOf(sp) + " ×" + n).join(" · ") : "SCAN FOUND NOTHING WITHIN 300"); return;
   }
   if (k === "servitor") {
     if (G.t - LAB.flare < 3) return; LAB.flare = G.t; let n = 0;
     for (const f of sim.fish) { if (f.dead || f.hidden) continue; const dx = f.x - d.x, dy = f.y - d.y, dd = Math.hypot(dx, dy); if (dd > 440 || dd < 1) continue; const m = Math.max(0.3, 1 - dd / 440) * 900 / Math.max(1, EcologySim.bodyLen(sim, f) / sim.cfg.size); f.vx += dx / dd * m; f.vy += dy / dd * m; n++; labReveal(f, 1); }
+    ringAdd(d.x, d.y, 440, "255,138,61", 0.9, 3); ringAdd(d.x, d.y, 300, "255,200,120", 0.7, 2); for (let q = 0; q < 36; q++) { const a = q / 36 * 6.283; fxAdd({ x: d.x, y: d.y, h: 15, vx: Math.cos(a) * 520, vy: Math.sin(a) * 520, vh: 30, life: 0.8, size: 2.2, col: "255,138,61", drag: 3 }); }
+    for (const f of sim.fish) if (!f.dead && !f.hidden && Math.hypot(f.x - d.x, f.y - d.y) < 440) markAdd(f, "255,138,61", "", 0.9);
     say("FLARE · " + n + " CREATURES BLASTED AWAY"); return;
   }
 }
@@ -1576,7 +1585,79 @@ function labPush(d) {
   for (const f of near) { if (out.length >= 4) break; out.push([f.x, f.y, EcologySim.bodyLen(sim, f) * 0.7, 1]); }   // big creatures part the plants as they pass
   return out;
 }
-const labScan = () => Math.max(0, 1 - (G.t - Math.max(LAB.scanT, LAB.flare)) / 0.9);
+const labScan = () => Math.max(0, 1 - (G.t - Math.max(LAB.scanT, LAB.flare, LAB.grabT)) / 0.9, LAB.kind === "lancer" && LAB.held ? 0.55 : 0, LAB.kind === "warden" && nearestFish(G.drone, 150) ? 0.3 : 0);
+
+/* ---------- feedback: the arms (IK), the body's gaze and plates, and effects on the ground for everything a drone does ---------- */
+LAB.fx = []; LAB.rings = []; LAB.marks = []; LAB.grabT = -9; LAB.reach = null; LAB.armS = null; LAB.hitT = 0; LAB.dt = 0.016;
+const fxAdd = (o) => LAB.fx.push(Object.assign({ life: 1, age: 0, h: 0, vh: 0, vx: 0, vy: 0, size: 2, col: "232,176,74" }, o));
+const ringAdd = (x, y, r, col, life, w) => LAB.rings.push({ x, y, r, col, life: life || 0.9, age: 0, w: w || 1.6 });
+const markAdd = (f, col, label, life) => { LAB.marks = LAB.marks.filter((m) => m.f !== f); LAB.marks.push({ f, col, label, life: life || 1.4, age: 0 }); };
+const wz = (f) => (f.z || 0.5) * depth();
+function nearestFish(d, maxR, pred) { let b = null, bd = maxR; for (const f of sim.fish) { if (f.dead || f.hidden || f.guest || (pred && !pred(f))) continue; const dd = Math.hypot(f.x - d.x, f.y - d.y); if (dd < bd) { bd = dd; b = f; } } return b; }
+// where each arm should be: null leaves it to its idle sway
+function armPose(i, A, out) {
+  const d = G.drone, rg = Garden3D.D, s = rg.scale || 1, c = Math.cos(d.ang), n = Math.sin(d.ang), side = A.side || (i ? 1 : -1), len = rg.rig.recipe.arms.len, k = LAB.kind, z0 = Garden3D.fz - rg.hover, g = { x: 0, y: 0, z: 0 }, now = G.t;
+  const loc = (x, y, z) => { const dx = x - d.x, dy = y - d.y; g.x = (-n * dx + c * dy) / s; g.z = (c * dx + n * dy) / s; g.y = -(z - z0) / s; return g; };
+  let ok = false;
+  if (LAB.reach && now - LAB.reach.t0 < 0.9) { const r = LAB.reach, ph = (now - r.t0) / 0.9; loc(r.x, r.y, r.z); if (ph > 0.55) { g.x *= 0.35; g.z *= 0.35; g.y = -len * 0.7; } ok = true; }   // out to the creature, then in with it
+  else if (G.carry) { g.x = side * 0.35; g.y = -len * 0.75; g.z = 0.55; ok = true; }
+  else if (k === "shell") { const a = LAB.sweep; loc(d.x + Math.cos(a) * 320, d.y + Math.sin(a) * 320, z0 + 120); g.x *= 0.8; ok = G.t - LAB.scanT > 0.8 || i === 0; if (!ok) { g.x = side * 1.9; g.y = -len * 0.2; g.z = 0.2; ok = true; } }   // one arm points along the sweep; both fling wide on a scan
+  else if (k === "servitor" && now - LAB.flare < 1.0) { g.x = side * 1.9; g.y = len * 0.1; g.z = 0.1; ok = true; }
+  else if (k === "lancer") { if (LAB.held) { g.x = side * 0.8; g.y = len * 0.1; g.z = -1.5; } else { g.x = side * 0.5; g.y = -len * 0.45; g.z = -0.7; } ok = true; }
+  else if (k === "warden") { const f = nearestFish(d, 220); if (f) { loc(f.x, f.y, wz(f)); const w = Math.sin(now * 3 + i * 2) * 0.12; g.x += w; ok = true; } }
+  else if (k === "watcher" && now - LAB.grabT < 1.1) { g.x = side * 0.3; g.y = -len * 0.8; g.z = 0.5; ok = true; }
+  if (!ok) { LAB.armS = null; return false; }
+  const S = (LAB.armS = LAB.armS || [{ x: A.root.x, y: A.root.y - len * 0.8, z: A.root.z }, { x: A.root.x, y: A.root.y - len * 0.8, z: A.root.z }]), q = S[i] || (S[i] = { x: g.x, y: g.y, z: g.z }), kk = 1 - Math.exp(-LAB.dt * 9);
+  q.x += (g.x - q.x) * kk; q.y += (g.y - q.y) * kk; q.z += (g.z - q.z) * kk; out.set(q.x, q.y, q.z); return true;
+}
+function labFrame(dt) {   // gaze and tool glow, every frame
+  const d = G.drone, k = LAB.kind; LAB.dt = dt; d.armTarget = armPose;
+  const left = (x, y) => -Math.sin(d.ang) * (x - d.x) + Math.cos(d.ang) * (y - d.y);
+  let gx = 0, gy = -0.1;
+  if (k === "shell") { gx = Math.sin(LAB.sweep - d.ang); gy = -0.25; }
+  else if (LAB.reach && G.t - LAB.reach.t0 < 0.9) { const r = LAB.reach; gx = Math.max(-1, Math.min(1, left(r.x, r.y) / 140)); gy = -0.5; }
+  else { const f = nearestFish(d, 420, k === "servitor" ? (q) => EcologySim.bodyLen(sim, q) > sim.cfg.size * 1.3 : null); if (f) { gx = Math.max(-1, Math.min(1, left(f.x, f.y) / 160)); gy = -0.3; } }
+  d.gx = gx; d.gy = gy;
+}
+function labFx(dt) {   // spawn and age the particles
+  const d = G.drone, k = LAB.kind, t = G.t, up = Math.cos(d.ang), vp = Math.sin(d.ang);
+  for (const p of LAB.fx) { p.age += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.h += p.vh * dt; if (p.drag) { p.vx *= 1 - p.drag * dt; p.vy *= 1 - p.drag * dt; } }
+  LAB.fx = LAB.fx.filter((p) => p.age < p.life); for (const r of LAB.rings) r.age += dt; LAB.rings = LAB.rings.filter((r) => r.age < r.life); for (const m of LAB.marks) m.age += dt; LAB.marks = LAB.marks.filter((m) => m.age < m.life);
+  const own = G.probes.find((p) => p.carried);
+  if (k === "watcher" && own && own.nextPing !== LAB.pingSeen) { LAB.pingSeen = own.nextPing; ringAdd(d.x, d.y, 360, "232,176,74", 1.1, 2); ringAdd(d.x, d.y, 240, "232,176,74", 0.8, 1); }
+  if (k === "servitor") { LAB.emb = (LAB.emb || 0) + dt * 14; while (LAB.emb > 1) { LAB.emb--; const a = Math.random() * 6.283, r = 30 + Math.random() * 70; fxAdd({ x: d.x + Math.cos(a) * r, y: d.y + Math.sin(a) * r, h: 10, vh: 50 + Math.random() * 60, vx: Math.cos(a) * 14, vy: Math.sin(a) * 14, life: 1.1, size: 1.6, col: "255,138,61" }); } }
+  if (k === "lancer") {
+    const ux = Math.cos(d.ang), uy = Math.sin(d.ang); LAB.hitT += dt;
+    if (LAB.held) { LAB.emb = (LAB.emb || 0) + dt * 40; while (LAB.emb > 1) { LAB.emb--; const a = 120 + Math.random() * (BEAM.len - 120), o = (Math.random() - 0.5) * BEAM.half * 1.6; fxAdd({ x: d.x + ux * a - uy * o, y: d.y + uy * a + ux * o, h: 20 + Math.random() * 30, vx: -ux * 700, vy: -uy * 700, life: a / 750, size: 1.8, col: "255,77,94" }); } }
+    if (LAB.hitT > 0.08) { LAB.hitT = 0; for (const f of sim.fish) { if (f.dead || f.hidden) continue; const dx = f.x - d.x, dy = f.y - d.y, a = dx * ux + dy * uy, p = -dx * uy + dy * ux; if (a > 30 && a < BEAM.len && Math.abs(p) < BEAM.half + EcologySim.bodyLen(sim, f) * 0.3) { for (let q = 0; q < (LAB.held ? 3 : 1); q++) fxAdd({ x: f.x, y: f.y, h: wz(f) * 0, vx: (Math.random() - 0.5) * 220, vy: (Math.random() - 0.5) * 220, vh: 80 + Math.random() * 80, life: 0.5, size: 1.8, col: "255,200,120", drag: 2 }); if (!LAB.marks.some((m) => m.f === f)) markAdd(f, "255,77,94", "", 0.8); } } }
+  }
+  if (k === "warden") { const f = nearestFish(d, 150); if (f && Math.random() < dt * 6) fxAdd({ x: f.x, y: f.y, h: 12, vh: 30, life: 0.9, size: 2, col: "91,227,154" }); if (f) markAdd(f, "91,227,154", nameOf(f.sp), 0.5); }
+  if (k === "shell" && LAB.scanFlag) { LAB.scanFlag = false; }
+}
+function labDrawFx(P, zd) {
+  const d = G.drone, k = LAB.kind, TD = depth(); ctx.save(); ctx.globalCompositeOperation = "lighter";
+  // rings that run out over the ground
+  for (const r of LAB.rings) { const f = r.age / r.life, q = ringPts(r.x, r.y, r.r * (0.15 + 0.85 * Math.sqrt(f)), zd); if (q) { ctx.strokeStyle = "rgba(" + r.col + "," + (1 - f) * 0.9 + ")"; ctx.lineWidth = r.w * (1.3 - f); ringPath(q); ctx.stroke(); } }
+  // heat: a warm pulse on the ground while the servitor lives
+  if (k === "servitor") { const q = ringPts(d.x, d.y, 160 + Math.sin(G.t * 3) * 14, zd); if (q) { ctx.fillStyle = "rgba(255,138,61," + (0.07 + 0.03 * Math.sin(G.t * 5)) + ")"; ringPath(q); ctx.fill(); } }
+  // the shell's sweep leaves a fading wedge
+  if (k === "shell") { const a = P(d.x, d.y); if (a) for (let w = 1; w <= 8; w++) { const a0 = LAB.sweep - w * 0.1, b = P(d.x + Math.cos(a0) * 560, d.y + Math.sin(a0) * 560), c = P(d.x + Math.cos(a0 + 0.1) * 560, d.y + Math.sin(a0 + 0.1) * 560); if (b && c) { ctx.fillStyle = "rgba(92,200,224," + (0.2 * (1 - w / 9)) + ")"; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(c[0], c[1]); ctx.closePath(); ctx.fill(); } } }
+  // the lancer's beam: a core, and dashes that run along it (in when held, out when not)
+  if (k === "lancer") { const ux = Math.cos(d.ang), uy = Math.sin(d.ang), a = P(d.x, d.y), b = P(d.x + ux * BEAM.len, d.y + uy * BEAM.len);
+    if (a && b) { ctx.strokeStyle = "rgba(255,77,94," + (LAB.held ? 0.85 : 0.3) + ")"; ctx.lineWidth = LAB.held ? 3 : 1.4; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+      ctx.setLineDash([10, 22]); ctx.lineDashOffset = (LAB.held ? 1 : -1) * G.t * 120; ctx.strokeStyle = "rgba(255,230,200,.9)"; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); ctx.setLineDash([]); } }
+  // particles
+  for (const p of LAB.fx) { const q = project(p.x, p.y, zd - 20 - p.h); if (!q) continue; const f = p.age / p.life; ctx.fillStyle = "rgba(" + p.col + "," + (1 - f) * 0.9 + ")"; ctx.beginPath(); ctx.arc(q[0], q[1], p.size * (1.2 - f * 0.5), 0, 6.283); ctx.fill(); }
+  ctx.globalCompositeOperation = "source-over";
+  // brackets round what the drone has touched, and the creature it carries, tethered under it
+  ctx.font = "500 8px 'IBM Plex Mono', monospace"; ctx.textBaseline = "middle";
+  for (const m of LAB.marks) { const f = m.f; if (f.dead) continue; const q = project(f.x, f.y, wz(f)); if (!q) continue; const a = 1 - m.age / m.life, sz = Math.max(14, Math.min(40, EcologySim.bodyLen(sim, f) * 0.35 * (1 + (1 - a) * 0.5)));
+    ctx.strokeStyle = "rgba(" + m.col + "," + a + ")"; ctx.lineWidth = 1.2; for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { ctx.beginPath(); ctx.moveTo(q[0] + sx * sz, q[1] + sy * (sz - 6)); ctx.lineTo(q[0] + sx * sz, q[1] + sy * sz); ctx.lineTo(q[0] + sx * (sz - 6), q[1] + sy * sz); ctx.stroke(); }
+    if (m.label) { ctx.fillStyle = "rgba(" + m.col + "," + a + ")"; ctx.textAlign = "center"; ctx.fillText(m.label, q[0], q[1] - sz - 7); ctx.textAlign = "start"; } }
+  if (G.carry) { const a = P(d.x, d.y), im = wantImg(G.carry.sp); if (a) { const tw = Math.sin(G.t * 6) * 1.5; ctx.strokeStyle = "rgba(91,227,154,.7)"; ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.moveTo(a[0], a[1] - 70); ctx.lineTo(a[0], a[1] - 28 + tw); ctx.stroke(); ctx.setLineDash([]); if (im.complete && im.naturalWidth) ctx.drawImage(im, a[0] - 34, a[1] - 40 + tw, 68, 26); } }
+  ctx.restore();
+}
+
 /* auto move: the drone flies itself in the way its kind would, and any steering of yours takes over */
 const AUTO = { on: false, tx: 0, ty: 0, until: 0 };
 function autoMove() {
@@ -1604,7 +1685,7 @@ function labOverlay(P, zd) {
   const d = G.drone, k = LAB.kind, ring = (r) => { const q = ringPts(d.x, d.y, r, zd); if (q) ringPath(q); };
   ctx.save(); ctx.lineWidth = 1;
   if (k === "shell") { ctx.setLineDash([2, 5]); ctx.strokeStyle = "rgba(92,200,224,.4)"; ring(560); ctx.stroke(); ctx.setLineDash([]); const a = P(d.x, d.y), b = P(d.x + Math.cos(LAB.sweep) * 560, d.y + Math.sin(LAB.sweep) * 560); if (a && b) { ctx.strokeStyle = "rgba(92,200,224,.9)"; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); } }
-  if (k === "servitor") { ctx.setLineDash([2, 6]); ctx.strokeStyle = "rgba(255,138,61,.4)"; ring(560); ctx.stroke(); ctx.setLineDash([]); const f = (G.t - LAB.flare) / 0.9; if (f >= 0 && f < 1) { ctx.strokeStyle = "rgba(255,138,61," + (1 - f) + ")"; ctx.lineWidth = 2; ring(440 * f); ctx.stroke(); } }
+  if (k === "servitor") { ctx.setLineDash([2, 6]); ctx.strokeStyle = "rgba(255,138,61,.4)"; ring(560); ctx.stroke(); ctx.setLineDash([]); }
   if (k === "warden") { ctx.strokeStyle = "rgba(91,227,154,.6)"; ring(150); ctx.stroke(); ctx.setLineDash([2, 5]); ctx.strokeStyle = "rgba(91,227,154,.3)"; ring(380); ctx.stroke(); ctx.setLineDash([]); }
   if (k === "lancer") { const ux = Math.cos(d.ang), uy = Math.sin(d.ang), p = [[0, -BEAM.half], [BEAM.len, -BEAM.half], [BEAM.len, BEAM.half], [0, BEAM.half]].map(([a, b]) => P(d.x + ux * a - uy * b, d.y + uy * a + ux * b));
     if (p.every(Boolean)) { ctx.beginPath(); p.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); ctx.closePath(); ctx.fillStyle = LAB.held ? "rgba(255,77,94,.28)" : "rgba(255,77,94,.1)"; ctx.fill(); ctx.strokeStyle = "rgba(255,77,94," + (LAB.held ? 0.9 : 0.5) + ")"; ctx.stroke(); } }
@@ -1627,6 +1708,7 @@ function frame(now) {
     const camera = { tilt: cam.tilt, yaw: cam.yaw, zoom: cam.zoom, panX: cam.panX, panY: cam.panY, z: cam.z };
     const opt = { sim, time: now / 1000, worldW: sim.bounds.w, worldH: sim.bounds.h, dpr, camera, render: { carcasses: true, glow: 1.2, snow: true, waterAlpha: 1, lit: G && G.dive ? 0.8 : undefined } };   // in a dive the near water is lit evenly, as a lamp would
     t0 = pt();
+    if (G && !G.dive) labFrame(dt);
     const g3 = Garden3D.ok && G && Garden3D.S.kit && !G.dive ? g3state(now / 1000, dt) : null;   // a dive is the tank's own water, as before
     if (g3) { opt.under = (c) => Garden3D.under(c, g3); if (!G.dive) { if (!noFish || noFish._src !== sim) { noFish = Object.create(sim); Object.defineProperty(noFish, "fish", { get: () => nearFish }); noFish._src = sim; } opt.sim = noFish; } }   // the frame draws the ground; the creatures show only where a pulse has touched them
     if (R) { EcologyRender.frame(R, opt); const c = EcologyRender.camera(R, opt); lastVP = c.vp; if (g3) { Garden3D.after(R, c, g3, glC); Garden3D.drawDrone(c, g3); } else if (Garden3D.droneOk) Garden3D.drawDrone(c, { show: false, probes: [] }); }
@@ -1667,7 +1749,7 @@ function warmCores() {
 }
 $("loading").textContent = "SHAPING THE CREATURES";
 setTimeout(() => { warmCores(); $("loading").textContent = "READING THE KIT"; loadKit(() => { $("loading").hidden = true; showTitle(); $("title").hidden = true; newDay(); setKind(LAB.kind); requestAnimationFrame(frame); }); }, 30);
-window.__fp = { setAuto, AUTO, setKind, labAct, LAB, KINDS, grabOrDrop, dropCarry, Garden3D, g3state, gz, cam, PERF, ui, drawMini, dropProbe, FIELD, MINI, droneArt, regionAt, snapCam(full) { if (full != null) { ui.full = !!full; $("miniFull").classList.toggle("on", ui.full); } for (let i = 0; i < 80; i++) updateCam(0.05); }, MODULES, buildModule, openOutpost, ancientArt, wake, addOmen, endDay, newDay, LINS, openDial, turnTo, lockDial, get DIAL() { return DIAL; }, get R2() { return R2; }, get G() { return G; }, get sim() { return sim; }, get KIT() { return KIT; }, T, LINEAGES, guide,
+window.__fp = { armPose, labFrame, LAB, setAuto, AUTO, setKind, labAct, LAB, KINDS, grabOrDrop, dropCarry, Garden3D, g3state, gz, cam, PERF, ui, drawMini, dropProbe, FIELD, MINI, droneArt, regionAt, snapCam(full) { if (full != null) { ui.full = !!full; $("miniFull").classList.toggle("on", ui.full); } for (let i = 0; i < 80; i++) updateCam(0.05); }, MODULES, buildModule, openOutpost, ancientArt, wake, addOmen, endDay, newDay, LINS, openDial, turnTo, lockDial, get DIAL() { return DIAL; }, get R2() { return R2; }, get G() { return G; }, get sim() { return sim; }, get KIT() { return KIT; }, T, LINEAGES, guide,
   zd: () => gz(), tag, startDive, fileClaim, wake, endDay, addOmen, renderLog, openTower, project, centre,
   advance(sec) { for (let i = 0; i < sec * 30 && G && !G.over; i++) step(1 / 30); } };   // for tests: run the game without drawing
 })();
