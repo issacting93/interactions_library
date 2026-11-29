@@ -78,7 +78,7 @@ src/run/index.ts    exposes it as window.MawRun
 tests/run.test.ts   against the tank's real places
 ```
 
-`npm run build` writes `eco-core.js` and `maw-run.js` into `shared/engine/ecology/`, classic scripts the tank loads. Don't edit those files by hand. The tank's glue is the "run" block in the page: `runBegin`, `ringPlace`, `runStep`, `runCard` and `runSheet`.
+`npm run build` writes `eco-core.js` and `maw-run.js` into `packages/ecology/`, classic scripts the tank loads. Don't edit those files by hand. The tank's glue is the "run" block in the page: `runBegin`, `ringPlace`, `runStep`, `runCard` and `runSheet`.
 
 ## Play
 

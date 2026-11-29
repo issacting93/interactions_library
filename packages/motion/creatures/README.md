@@ -1,4 +1,4 @@
-# shared/engine/creatures
+# packages/motion/creatures
 
 The built creatures: the ones assembled from parts of many kit sheets. One spec each, listed by `window.Creatures`.
 **How to add one: [`docs/creatures.md`](../../../docs/creatures.md).**

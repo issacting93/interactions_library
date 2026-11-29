@@ -1,6 +1,6 @@
 # The city and its gods
 
-A working world bible for the ancient radial city. The generator in `packages/city/city-grammar.js` builds the city's architecture from this document's districts and grammar, and World Scene, Route Scene and `world/scenes/city-grammar/` all show that city. The ecology in `shared/engine/ecology/` provides the revered species.
+A working world bible for the ancient radial city. The generator in `packages/city/city-grammar.js` builds the city's architecture from this document's districts and grammar, and World Scene, Route Scene and `world/scenes/city-grammar/` all show that city. The ecology in `packages/ecology/` provides the revered species.
 
 ## The question underneath
 

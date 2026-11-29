@@ -74,7 +74,7 @@ in water, pick the look on either side.
 - **Legs toggle**: the scythe leg (`specimens/scythe-leg.svg`, Zac's redrawn leg) can replace every
   walker's legs. Creatures drawn with it (Hook Weaver, Scythe Walker) keep their own.
 
-The solvers and slicing live in `shared/engine/motion/` (`ik.js`, `limb-art.js`); this page is the
+The solvers and slicing live in `packages/motion/` (`ik.js`, `limb-art.js`); this page is the
 creatures and the look.
 
 ## Folders

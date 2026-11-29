@@ -416,7 +416,7 @@ open http://localhost:8765/index.html
 
 `archive/instagram-visuals/` has its own run/export instructions in `archive/instagram-visuals/README.md`.
 
-### shared/engine/motion/
+### packages/motion/
 
 How drawn creatures move. Both are classic scripts with no dependencies, loaded before a page's module.
 

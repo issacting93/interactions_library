@@ -226,6 +226,18 @@ window.LIBRARY_CATALOG = {
    "description": "Vertebra spine that locks outward from the centre in four stages on a press of the key"
   },
   {
+   "id": "spine-slug",
+   "name": "Spine Slug",
+   "file": "library/components/interaction/spine-slug/spine-slug.html",
+   "category": "interaction",
+   "tags": [
+    "svg",
+    "hover",
+    "spine"
+   ],
+   "description": "Six-vertebra slug that explodes from assembled to articulated on hover"
+  },
+  {
    "id": "spine-lock-alert",
    "name": "Spine Lock — Alert",
    "file": "library/components/interaction/spine-lock-alert/spine-lock-alert.html",

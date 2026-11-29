@@ -62,7 +62,7 @@ flowchart TB
   subgraph STORE["The world file: what is saved"]
     DB[(IndexedDB, one database per world)]
   end
-  subgraph ENGINE["shared/engine: how things work, no look of their own"]
+  subgraph ENGINE["packages: how things work, no look of their own"]
     direction LR
     GEN[generators]
     MOTION[motion]
@@ -148,7 +148,7 @@ Standalone tools that feed Forge live in `world/forges/`: `walker-bestiary` (cre
 | **Tower sites and the plot map** | `packages/city/city-wfc.js` | Wave function collapse on a ring-and-wedge grid, with pinned cells |
 | **Terrain** (plot map) | `packages/city/terrain.js` | Noise height field with contours |
 | **Seals and alphabets** | `packages/glyph/sigil-generator.js` | Parametric radial constructions and stroke grids |
-| **Creatures** | `world/forges/walker-bestiary/`, `shared/engine/mech/` | A body plan with slots; parts fill slots; a gene per slot |
+| **Creatures** | `world/forges/walker-bestiary/`, `packages/forge/mech/` | A body plan with slots; parts fill slots; a gene per slot |
 | **Variations** | `packages/ui/bloom.js`, `packages/ui/forge-ds/bloom-picker.js` | The hex bloom: a ring of options laid out round the thing you clicked, ordered by a shape distance, each option a small render of the result |
 | **Breeding and search** | `packages/forge/` | Crossover gene by gene; MAP-Elites for an atlas of distinct designs |
 | **The road and hills** | `packages/render/route-atmo-gl2.js` | A road polyline from the first avenue's gate; ridges as contour lines of a noise field |

@@ -5,7 +5,7 @@ There are two kinds of land creature, and each has one place it is defined.
 | Kind | What it is | Where it is defined | Examples |
 |---|---|---|---|
 | **Sheet walker** | A kit sheet stood up as it was drawn: its centre parts become the body, its side blades become legs and wings | `PLANS` in `packages/motion/species-rig.js`, one line each | Strider, Pincer, Centiwyrm, Lancer |
-| **Built creature** | A creature assembled from parts of many sheets | One spec in `shared/engine/creatures/`, listed by `window.Creatures` | Quad Mech, Qilin, Mystic Qilin, Dragon, Lizard, Stag, Cat |
+| **Built creature** | A creature assembled from parts of many sheets | One spec in `packages/motion/creatures/`, listed by `window.Creatures` | Quad Mech, Qilin, Mystic Qilin, Dragon, Lizard, Stag, Cat |
 
 A built creature is registered once and every page reads the list. The walker host builds it, the brain takes its rules, and Specimen
 shows it with its text and switches. **Adding one does not touch those files.**
@@ -61,7 +61,7 @@ spec: {
 
 ## Add a creature that is not a chain
 
-Write a new file in `shared/engine/creatures/` that calls `Creatures.register({...})` with its own `build(parts, options)`, returning a
+Write a new file in `packages/motion/creatures/` that calls `Creatures.register({...})` with its own `build(parts, options)`, returning a
 `CreatureBody` def (`{ segs: [{ h, gap, parts, legs, arms }], ... }`). `blender-qilin.js` is the example: one rigid piece with a neck and
 tail from `AppendageSolid`. `CreatureKit` (chain.js) has the pieces to reuse: `index`, `box`, `centre`, `side`, `uprightLegs`, `kitLegs`,
 `wing`. Then add its `<script>` tag after `chain.js` on the pages that should have it (Specimen today).
