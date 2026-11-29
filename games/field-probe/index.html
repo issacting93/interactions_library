@@ -101,6 +101,29 @@ button:focus-visible { outline: 1px solid var(--t8-accent); outline-offset: 2px;
 .screen .stats { display: flex; gap: 28px; margin: 14px 0; }
 .screen .stats div { font-family: var(--t8-display); font-weight: 300; font-size: 26px; font-variant-numeric: tabular-nums; }
 .screen .stats small { display: block; font-family: var(--t8-ui); font-size: 8px; letter-spacing: .24em; color: var(--t8-ink-2); margin-top: 4px; }
+/* the claim dial: the geared reticle's language (hairline bezel, aim index at 12, three geared rings, a centre lock) */
+#claimDial { position: fixed; z-index: 7; inset: 0; background: var(--t8-ground); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: calc(var(--safe-t) + 16px) 20px calc(var(--safe-b) + 16px); }
+#claimDial .head { width: min(100%, 420px); display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+#claimDial .head h2 { font-family: var(--t8-display); font-weight: 400; font-size: 14px; letter-spacing: .1em; margin: 0; }
+#claimDial .close { min-width: 44px; height: 44px; border-radius: 10px; border: 1px solid var(--t8-line-4); font-size: 10px; letter-spacing: .2em; color: var(--t8-ink-2); }
+#dialSvg { width: min(92vw, 52vh, 420px); height: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
+#dialSvg text { font-family: var(--t8-ui); }
+#dialSvg .ring-hit { fill: transparent; cursor: grab; }
+#dialSvg .lbl { fill: var(--t8-ink-2); font-size: 6.4px; letter-spacing: .08em; }
+#dialSvg .lbl.sel { fill: var(--t8-accent); font-weight: 600; }
+#dialSvg .core { cursor: pointer; }
+.dial-state { margin-top: 6px; display: flex; align-items: center; gap: 8px; font-size: 10px; letter-spacing: .22em; color: var(--t8-ink-2); }
+.dial-state i { width: 6px; height: 6px; border-radius: 50%; background: var(--t8-ink-2); }
+.dial-state[data-s="ready"] { color: var(--t8-accent); } .dial-state[data-s="ready"] i { background: var(--t8-accent); }
+.dial-state[data-s="ok"] { color: var(--t8-loop); } .dial-state[data-s="ok"] i { background: var(--t8-loop); }
+.dial-state[data-s="jam"] { color: var(--t8-rec); } .dial-state[data-s="jam"] i { background: var(--t8-rec); animation: blink 1s steps(1) infinite; }
+.dial-read { width: min(100%, 420px); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 12px; border-top: 1px solid var(--t8-line-2); padding-top: 10px; }
+.dial-read small { display: block; font-size: 8px; letter-spacing: .24em; color: var(--t8-ink-2); margin-bottom: 4px; }
+.dial-read div { font-family: var(--t8-display); font-weight: 300; font-size: 12px; line-height: 1.3; overflow-wrap: anywhere; }
+.dial-steps { width: min(100%, 420px); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 8px; }
+.dial-steps span { display: flex; gap: 6px; }
+.dial-steps button { flex: 1; height: 44px; border-radius: 10px; border: 1px solid var(--t8-line-4); font-size: 12px; color: var(--t8-ink-2); }
+.dial-note { width: min(100%, 420px); margin-top: 10px; font-size: 10px; letter-spacing: .14em; line-height: 1.6; color: var(--t8-ink-2); text-transform: uppercase; }
 #loading { position: fixed; z-index: 8; inset: 0; background: var(--t8-ground); display: flex; align-items: center; justify-content: center; font-size: 10px; letter-spacing: .3em; color: var(--t8-ink-2); }
 </style>
 </head>
@@ -145,6 +168,18 @@ button:focus-visible { outline: 1px solid var(--t8-accent); outline-offset: 2px;
   <button class="big" id="start">BEGIN RUN</button>
 </div>
 <div class="screen" id="end" hidden></div>
+<section id="claimDial" hidden aria-label="Claim dial">
+  <div class="head"><h2>FILE A CLAIM</h2><button class="close" id="dialClose" aria-label="Close the claim dial">CLOSE</button></div>
+  <svg id="dialSvg" viewBox="-150 -158 300 312" role="img" aria-label="Three rings: species, cause, structure. Turn each to the aim index, then lock."></svg>
+  <div class="dial-state" id="dialState" data-s="align"><i></i><span id="dialStateTx">ALIGN THE RINGS</span></div>
+  <div class="dial-read"><div><small>SPECIES · OUTER</small><span id="rdSp">—</span></div><div><small>CAUSE · MIDDLE</small><span id="rdKind">—</span></div><div><small>BUILD · INNER</small><span id="rdFix">—</span></div></div>
+  <div class="dial-steps">
+    <span><button data-step="outer" data-d="-1" aria-label="Previous species">‹</button><button data-step="outer" data-d="1" aria-label="Next species">›</button></span>
+    <span><button data-step="middle" data-d="-1" aria-label="Previous cause">‹</button><button data-step="middle" data-d="1" aria-label="Next cause">›</button></span>
+    <span><button data-step="inner" data-d="-1" aria-label="Previous structure">‹</button><button data-step="inner" data-d="1" aria-label="Next structure">›</button></span>
+  </div>
+  <p class="dial-note" id="dialNote"></p>
+</section>
 
 <script src="../../packages/core/eco-core.js"></script>
 <script src="../../packages/ecology/eco-engine.js"></script>
@@ -176,10 +211,11 @@ const T = {
   pingGrow: 1.1,        // the wavefront takes this long to reach the probe's edge
   pingFade: 2.8,        // what it touched stays lit this long after
 };
+const FIXES = { lure: "LURE BEACON", nursery: "NURSERY", cure: "CURE POD" };
 const KINDS = {
-  surge:  { name: "SURGE",  says: "too many of it",        fix: "LURE BEACON", fixSays: "draws it off and thins it" },
-  vanish: { name: "VANISH", says: "it is disappearing",    fix: "NURSERY",     fixSays: "reseeds it" },
-  blight: { name: "BLIGHT", says: "it hunts but can't feed", fix: "CURE POD",  fixSays: "clears the parasite from it" },
+  surge:  { name: "SURGE",  says: "too many of it",        fix: "LURE BEACON", fixKey: "lure",    fixSays: "draws it off and thins it" },
+  vanish: { name: "VANISH", says: "it is disappearing",    fix: "NURSERY",     fixKey: "nursery", fixSays: "reseeds it" },
+  blight: { name: "BLIGHT", says: "it hunts but can't feed", fix: "CURE POD",  fixKey: "cure",    fixSays: "clears the parasite from it" },
 };
 
 /* ---------- the field guide (lasts between runs) ---------- */
@@ -360,7 +396,7 @@ function hint() {
   h.textContent = !G ? "" : G.dive ? "DIVING · WHAT IT CHASES IS AMBER · WHAT HUNTS IT IS RED" :
     m === "sonar" ? "TAP THE TANK TO PLACE A SONAR PROBE · IT WITNESSES HUNTS AND MEALS" :
     m === "census" ? "TAP THE TANK TO PLACE A CENSUS PROBE · IT COUNTS WHO LIVES THERE" :
-    m === "tag" ? "TAP A CREATURE INSIDE A PROBE TO TAG ITS SPECIES" :
+    m === "tag" ? "TAP A CENSUS DOT OR A CREATURE A PULSE LIT TO TAG IT" :
     G.probes.length ? "" : "START WITH A PROBE · THEN TAG WHAT YOU SEE";
 }
 document.querySelectorAll(".tool").forEach((b) => b.addEventListener("click", () => {
@@ -396,7 +432,7 @@ ov.addEventListener("pointerdown", (e) => {
   if (G.mode === "tag") {
     let best = null, bd = 34;
     for (const f of sim.fish) {
-      if (f.dead || f.hidden || !inProbe(f.x, f.y)) continue;
+      if (f.dead || f.hidden || !(inProbe(f.x, f.y, "census") || G.pinged.has(f))) continue;   // a census dot, or something a pulse lit
       const s = project(f.x, f.y, (f.z || 0.5) * depth()); if (!s) continue;
       const d = Math.hypot(s[0] - sx, s[1] - sy); if (d < bd) { bd = d; best = f; }
     }
@@ -473,35 +509,173 @@ function renderLog() {
   ${counted.length ? counted.map((i) => { const tr = trendOf(i, live); return `<div class="row"><div class="nm">${G.tagged.has(i) ? nameOf(i) : "UNTAGGED · " + (raw(i).family || "UNKNOWN")}</div><div class="val ${tr.c}">${tr.tx}</div></div>`; }).join("") : `<p class="note">A census probe counts who lives inside its ring and compares it with the tank's baseline.</p>`}
   ${G.ruled.length ? `<div class="sec"><span>RULED OUT</span><span></span></div>${G.ruled.map((r) => `<div class="row"><div class="nm">${KINDS[r.kind].name} · ${nameOf(r.sp)}</div><div class="val bad">WRONG</div></div>`).join("")}` : ""}
   <div class="sec"><span>FILE A CLAIM</span><span>${T.claimCost} EN</span></div>
-  <p class="note">Name the root of the drift and build its fix. A wrong fix backfires and costs ${T.wrongHit} health.</p>
-  <div class="chips">${tagged.map((i) => `<button class="chip${ui.claimSp === i ? " sel" : ""}" data-csp="${i}">${nameOf(i)}</button>`).join("")}</div>
-  <div class="chips" style="margin-top:8px">${Object.entries(KINDS).map(([k, v]) => `<button class="chip kind${ui.claimKind === k ? " sel" : ""}" data-kind="${k}">${v.name} · ${v.says.toUpperCase()}</button>`).join("")}</div>
-  <button class="act${claimReady ? " go" : ""}" id="claim" ${claimReady && G.energy >= T.claimCost && G.fault && !G.fault.fixed ? "" : "disabled"}>${claimReady ? "BUILD " + KINDS[ui.claimKind].fix + " FOR " + nameOf(ui.claimSp).toUpperCase() : "PICK A SPECIES AND A CAUSE"}</button>`;
-  s.querySelectorAll("[data-csp]").forEach((b) => b.addEventListener("click", () => { ui.claimSp = +b.dataset.csp; renderLog(); }));
-  s.querySelectorAll("[data-kind]").forEach((b) => b.addEventListener("click", () => { ui.claimKind = b.dataset.kind; renderLog(); }));
-  const c = $("claim"); if (c) c.addEventListener("click", fileClaim);
+  <p class="note">Turn the dial's three rings to the species, the cause and the structure to build, then lock. A wrong claim backfires and costs ${T.wrongHit} health.</p>
+  <button class="act go" id="openDial" ${tagged.length ? "" : "disabled"}>${tagged.length ? "OPEN THE CLAIM DIAL" : "TAG A SPECIES FIRST"}</button>`;
+  const od = $("openDial"); if (od) od.addEventListener("click", openDial);
 }
-function fileClaim() {
-  const F = G.fault; if (!F || F.fixed || G.energy < T.claimCost) return;
+// -> "ok" | "wrong" (wrong species or cause) | "tool" (right root, wrong structure) | null (could not file)
+function fileClaim(sp, kind, fix) {
+  const F = G.fault; if (!F || F.fixed || G.energy < T.claimCost || sp == null || !kind || !fix) return null;
   G.energy -= T.claimCost;
-  const sp = ui.claimSp, kind = ui.claimKind, at = G.probes.length ? G.probes[G.probes.length - 1] : { x: sim.bounds.w / 2, y: sim.bounds.h / 2 };
-  if (sp === F.root && kind === F.kind) {
+  const at = G.probes.length ? G.probes[G.probes.length - 1] : { x: sim.bounds.w / 2, y: sim.bounds.h / 2 };
+  if (sp === F.root && kind === F.kind && fix === KINDS[kind].fixKey) {
     F.fixed = true; F.fixT = G.t; G.fixedN++;
-    G.structs.push({ x: at.x, y: at.y, name: KINDS[kind].fix, ok: true, t: G.t });
+    G.structs.push({ x: at.x, y: at.y, name: FIXES[fix], ok: true, t: G.t });
     guide.causes.push(KINDS[kind].name + " · " + SP()[sp].key); saveGuide();
     say("CLAIM HOLDS · " + KINDS[kind].fix + " " + KINDS[kind].fixSays.toUpperCase());
-  } else {
-    G.health = Math.max(0, G.health - T.wrongHit);
-    G.ruled.push({ sp, kind });
-    G.structs.push({ x: at.x, y: at.y, name: KINDS[kind].fix, ok: false, t: G.t });
-    say("BACKFIRE · " + KINDS[kind].fix + " MADE IT WORSE");
+    return "ok";
   }
-  ui.claimSp = null; ui.claimKind = null; renderLog();
+  const tool = sp === F.root && kind === F.kind;
+  G.health = Math.max(0, G.health - (tool ? Math.round(T.wrongHit / 2) : T.wrongHit));
+  if (!tool) G.ruled.push({ sp, kind });
+  G.structs.push({ x: at.x, y: at.y, name: FIXES[fix], ok: false, t: G.t });
+  say(tool ? "RIGHT ROOT · WRONG STRUCTURE · " + FIXES[fix] + " DID NOTHING FOR IT" : "BACKFIRE · " + FIXES[fix] + " MADE IT WORSE");
+  return tool ? "tool" : "wrong";
+}
+
+/* ---------- the claim dial ----------
+   Three geared rings (outer: species, middle: cause, inner: structure). Drag a ring to turn it; the next ring in
+   follows a little through its gear (outer -> middle at -0.22, middle -> inner at 0.3), so a careless turn can
+   knock an inner choice off. On release each ring snaps to the slot nearest the aim index at 12 o'clock.
+   Tap a label to bring it to the index. The centre locks the claim. The bezel's data arc shows the tank's stress. */
+const DIAL = { rings: null, open: false, drag: null, busy: false };
+const RING_R = { outer: [104, 128], middle: [74, 98], inner: [44, 68] }, GEAR = { outer: ["middle", -0.22], middle: ["inner", 0.3] };
+const polar = (a, r) => [Math.sin(a * Math.PI / 180) * r, -Math.cos(a * Math.PI / 180) * r];
+const short = (t, n) => (t.length > n ? t.slice(0, n - 1) + "…" : t);
+function dialItems() {
+  return {
+    outer: [...G.tagged].map((i) => ({ v: i, t: nameOf(i).toUpperCase() })),
+    middle: Object.entries(KINDS).map(([k, v]) => ({ v: k, t: v.name })),
+    inner: Object.entries(FIXES).map(([k, v]) => ({ v: k, t: v })),
+  };
+}
+function openDial() {
+  if (!G || G.over) return;
+  const items = dialItems(); if (!items.outer.length) return;
+  const keep = DIAL.rings;
+  DIAL.rings = {};
+  for (const k of ["outer", "middle", "inner"]) {
+    const n = items[k].length, step = 360 / n, prev = keep && keep[k] && keep[k].items[keep[k].sel];
+    let sel = prev ? Math.max(0, items[k].findIndex((it) => it.v === prev.v)) : 0;
+    DIAL.rings[k] = { items: items[k], step, sel, a: -sel * step };
+  }
+  DIAL.open = true; DIAL.busy = false; $("claimDial").hidden = false;
+  drawDial(); dialRead();
+}
+function closeDial() { DIAL.open = false; $("claimDial").hidden = true; if (ui.logOpen) renderLog(); }
+$("dialClose").addEventListener("click", closeDial);
+function drawDial() {
+  const svg = $("dialSvg"), R = DIAL.rings, stress = Math.max(0, Math.min(1, 1 - G.health / 100));
+  let h = "";
+  // bezel: 72 ticks, chamfer notches at the diagonals, an inner hairline
+  for (let i = 0; i < 72; i++) { const a = i * 5, big = i % 6 === 0, [x1, y1] = polar(a, 140), [x2, y2] = polar(a, big ? 133 : 136.5); h += `<line x1="${x1.toFixed(2)}" y1="${y1.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}" stroke="rgba(236,232,222,${big ? 0.4 : 0.16})" stroke-width="${big ? 1 : 0.6}"/>`; }
+  for (const a of [45, 135, 225, 315]) { const [x, y] = polar(a, 144); h += `<path d="M${(x - 3).toFixed(1)} ${y.toFixed(1)} L${x.toFixed(1)} ${(y + (y < 0 ? 4 : -4)).toFixed(1)} L${(x + 3).toFixed(1)} ${y.toFixed(1)}" fill="none" stroke="rgba(236,232,222,.3)" stroke-width=".8"/>`; }
+  h += `<circle r="131" fill="none" stroke="rgba(236,232,222,.1)" stroke-width=".6"/>`;
+  // data arc: 30 segments, upper left, lit by the tank's stress; red past two thirds
+  for (let i = 0; i < 30; i++) { const a = 276 + i * 2.6, on = i < Math.round(stress * 30), [x1, y1] = polar(a, 142), [x2, y2] = polar(a, 148); h += `<line x1="${x1.toFixed(2)}" y1="${y1.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}" stroke="${on ? (stress > 0.66 ? "#FF4D5E" : "#E8B04A") : "rgba(236,232,222,.12)"}" stroke-width="1.4"/>`; }
+  h += `<text x="-146" y="-150" font-size="5.5" fill="${stress > 0.66 ? "#FF4D5E" : "#8C8981"}" letter-spacing=".2em">STRESS ${String(Math.round(stress * 100)).padStart(2, "0")} %</text>`;
+  // aim index: a double chevron at 12 o'clock, the point every ring is read against, and a hairline down to the core
+  h += `<path d="M-6 -156 L0 -149 L6 -156 M-6 -151 L0 -144 L6 -151" fill="none" stroke="#E8B04A" stroke-width="1.2"/>`;
+  h += `<line x1="0" y1="-130" x2="0" y2="-40" stroke="rgba(232,176,74,.35)" stroke-width=".6" stroke-dasharray="2 2"/>`;
+  // the rings: a band, gear teeth on its edge that turn with it, and its labels
+  for (const k of ["outer", "middle", "inner"]) {
+    const g = R[k], [r0, r1] = RING_R[k], rm = (r0 + r1) / 2, n = g.items.length;
+    h += `<circle r="${r1}" fill="none" stroke="rgba(236,232,222,.16)" stroke-width=".7"/><circle r="${r0}" fill="none" stroke="rgba(236,232,222,.1)" stroke-width=".6"/>`;
+    h += `<g id="ring-${k}" transform="rotate(${g.a.toFixed(2)})">`;
+    const teeth = k === "outer" ? 60 : k === "middle" ? 44 : 30;
+    for (let i = 0; i < teeth; i++) { const a = i * 360 / teeth, [x1, y1] = polar(a, r1), [x2, y2] = polar(a, r1 - 2.6); h += `<line x1="${x1.toFixed(2)}" y1="${y1.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}" stroke="rgba(236,232,222,.22)" stroke-width=".6"/>`; }
+    const maxCh = k === "outer" ? Math.max(5, Math.min(14, Math.floor((2 * Math.PI * rm / n) / 4.4))) : 12;
+    g.items.forEach((it, i) => {
+      const a = i * g.step, [x, y] = polar(a, rm), [dx1, dy1] = polar(a - g.step / 2, r0), [dx2, dy2] = polar(a - g.step / 2, r1 - 3);
+      if (n > 1) h += `<line x1="${dx1.toFixed(2)}" y1="${dy1.toFixed(2)}" x2="${dx2.toFixed(2)}" y2="${dy2.toFixed(2)}" stroke="rgba(236,232,222,.12)" stroke-width=".6"/>`;
+      h += `<text class="lbl${i === g.sel ? " sel" : ""}" data-ring="${k}" data-i="${i}" x="${x.toFixed(2)}" y="${(y + 2.2).toFixed(2)}" text-anchor="middle" transform="rotate(${a.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)})">${short(it.t, maxCh)}</text>`;
+    });
+    h += `</g>`;
+    h += `<circle class="ring-hit" data-hit="${k}" r="${rm}" stroke="transparent" stroke-width="${r1 - r0}" fill="none" pointer-events="stroke"/>`;
+  }
+  // the core: the lock
+  const ready = dialReady();
+  h += `<g class="core" id="dialCore" role="button" aria-label="Lock the claim"><circle r="36" fill="#161618" stroke="${ready ? "#E8B04A" : "rgba(236,232,222,.22)"}" stroke-width="1.2"/>`;
+  h += `<circle id="lockRing" r="30" fill="none" stroke="#E8B04A" stroke-width="1" opacity="0"/>`;
+  h += `<path d="M-10 0 H-4 M4 0 H10 M0 -10 V-4 M0 4 V10" stroke="${ready ? "#E8B04A" : "#8C8981"}" stroke-width="1"/>`;
+  h += `<text y="20" text-anchor="middle" font-size="6.5" letter-spacing=".22em" fill="${ready ? "#E8B04A" : "#8C8981"}">LOCK · ${T.claimCost} EN</text></g>`;
+  svg.innerHTML = h;
+  svg.querySelectorAll(".lbl").forEach((t) => t.addEventListener("click", (e) => { e.stopPropagation(); turnTo(t.dataset.ring, +t.dataset.i); }));
+  $("dialCore").addEventListener("click", lockDial);
+}
+function dialReady() { return !!(G && G.fault && !G.fault.fixed && G.energy >= T.claimCost && !DIAL.busy); }
+function dialSel(k) { const g = DIAL.rings[k]; return g.items[g.sel]; }
+function dialRead() {
+  const sp = dialSel("outer"), kd = dialSel("middle"), fx = dialSel("inner");
+  $("rdSp").textContent = sp ? nameOf(sp.v).toUpperCase() : "—";
+  $("rdKind").textContent = kd ? kd.t + " · " + KINDS[kd.v].says.toUpperCase() : "—";
+  $("rdFix").textContent = fx ? fx.t : "—";
+  const st = $("dialState"), F = G.fault;
+  if (DIAL.busy) return;
+  const ruled = G.ruled.some((r) => r.sp === sp.v && r.kind === kd.v);
+  st.dataset.s = dialReady() ? "ready" : "align";
+  $("dialStateTx").textContent = !F ? "NO DRIFT TO CLAIM YET" : F.fixed ? "RECOVERING · NOTHING TO CLAIM" : G.energy < T.claimCost ? "NEED " + T.claimCost + " ENERGY" : ruled ? "ALREADY RULED OUT" : "ALIGNED · TAP THE CORE TO LOCK";
+  $("dialNote").textContent = "Drag a ring to turn it. The rings are geared: turning one nudges the ring inside it. Tap a label to bring it to the index.";
+}
+// a ring's angle from a turn: the drag moves it, and its gear passes a share of the turn to the next ring in
+function turnRing(k, d) {
+  const g = DIAL.rings[k]; g.a += d;
+  const el = document.getElementById("ring-" + k); if (el) el.setAttribute("transform", `rotate(${g.a.toFixed(2)})`);
+  if (GEAR[k]) turnRing(GEAR[k][0], d * GEAR[k][1]);
+}
+function selOf(g) { const n = g.items.length; return ((Math.round(-g.a / g.step) % n) + n) % n; }
+function snapAll() {
+  const from = {}, to = {};
+  for (const k in DIAL.rings) { const g = DIAL.rings[k]; g.sel = selOf(g); from[k] = g.a; to[k] = -Math.round(-g.a / g.step) * g.step; }
+  const t0 = performance.now(), dur = 160;
+  (function tick(now) {
+    const u = Math.min(1, (now - t0) / dur);
+    for (const k in DIAL.rings) { const g = DIAL.rings[k]; g.a = from[k] + (to[k] - from[k]) * u; const el = document.getElementById("ring-" + k); if (el) el.setAttribute("transform", `rotate(${g.a.toFixed(2)})`); }
+    if (u < 1) requestAnimationFrame(tick); else { drawDial(); dialRead(); }
+  })(t0);
+}
+function turnTo(k, i) {   // the shortest way round to bring slot i to the index, geared like a drag
+  if (DIAL.busy) return;
+  const g = DIAL.rings[k]; let d = (-i * g.step - g.a) % 360; if (d > 180) d -= 360; if (d < -180) d += 360;
+  turnRing(k, d); snapAll();
+}
+document.querySelectorAll("[data-step]").forEach((b) => b.addEventListener("click", () => { const k = b.dataset.step, g = DIAL.rings && DIAL.rings[k]; if (!g) return; turnTo(k, (g.sel + +b.dataset.d + g.items.length) % g.items.length); }));
+{
+  const svg = $("dialSvg");
+  const pt = (e) => { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()); };
+  svg.addEventListener("pointerdown", (e) => {
+    if (!DIAL.open || DIAL.busy) return;
+    const p = pt(e), r = Math.hypot(p.x, p.y);
+    const k = Object.keys(RING_R).find((q) => r >= RING_R[q][0] - 3 && r <= RING_R[q][1] + 3); if (!k) return;
+    DIAL.drag = { k, a: Math.atan2(p.x, -p.y) * 180 / Math.PI, moved: 0 }; svg.setPointerCapture(e.pointerId);
+  });
+  svg.addEventListener("pointermove", (e) => {
+    const D = DIAL.drag; if (!D) return;
+    const p = pt(e), a = Math.atan2(p.x, -p.y) * 180 / Math.PI; let d = ((a - D.a + 540) % 360) - 180; D.a = a; D.moved += Math.abs(d);
+    turnRing(D.k, d);
+  });
+  const end = () => { if (!DIAL.drag) return; const moved = DIAL.drag.moved; DIAL.drag = null; if (moved > 1) snapAll(); };
+  svg.addEventListener("pointerup", end); svg.addEventListener("pointercancel", end);
+}
+function lockDial() {
+  if (!dialReady()) { dialShake(0.5); return; }
+  const sp = dialSel("outer").v, kind = dialSel("middle").v, fix = dialSel("inner").v;
+  DIAL.busy = true;
+  const lr = document.getElementById("lockRing"); if (lr) { lr.setAttribute("opacity", "1"); lr.animate([{ transform: "scale(1.6)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }], { duration: 420, easing: "steps(6)" }); }
+  const res = fileClaim(sp, kind, fix), st = $("dialState");
+  if (res === "ok") { st.dataset.s = "ok"; $("dialStateTx").textContent = "CLAIM HOLDS · " + FIXES[fix] + " DEPLOYED"; }
+  else { st.dataset.s = "jam"; $("dialStateTx").textContent = res === "tool" ? "JAMMED · RIGHT ROOT, WRONG STRUCTURE" : "JAMMED · CLAIM BACKFIRED"; dialShake(1); }
+  setTimeout(closeDial, res === "ok" ? 1300 : 1600);
+}
+function dialShake(k) {
+  const svg = $("dialSvg"); if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const t0 = performance.now();
+  (function tick(now) { const u = (now - t0) / 320; if (u >= 1) { svg.style.transform = ""; return; } const j = (1 - u) * 5 * k, step = Math.floor(u * 5); svg.style.transform = `translate(${(((step * 37) % 7) - 3) / 3 * j}px, ${(((step * 53) % 7) - 3) / 3 * j}px)`; requestAnimationFrame(tick); })(t0);
 }
 
 /* ---------- the end ---------- */
 function collapse() {
-  G.over = true; endDive();
+  G.over = true; endDive(); if (DIAL.open) closeDial();
   const F = G.fault;
   guide.best = Math.max(guide.best, G.fixedN); saveGuide();
   $("logSheet").hidden = true; $("diveSheet").hidden = true;
@@ -592,7 +766,7 @@ function drawOverlay(time) {
   if (!G || !lastVP) return;
   // the fog: the drone sees inside its census probes and around a dive; a sonar probe sees only what its pulses sweep, fading after
   const holes = [];
-  for (const p of G.probes) { const r = ringAt(p.x, p.y, p.r); if (r) holes.push([...r, p, p.type === "sonar" ? 0 : 1]); }
+  for (const p of G.probes) { const r = ringAt(p.x, p.y, p.r); if (r) holes.push([...r, p, 0]); }   // probes lift no fog: sonar shows through its pulses, census only as dots
   if (G.dive && G.dive.f) { const r = ringAt(G.dive.f.x, G.dive.f.y, T.diveR); if (r) holes.push([...r, { type: "dive" }, 1]); }
   for (const pl of G.pulses) { const r = ringAt(pl.x, pl.y, pulseR(pl)); if (r) holes.push([...r, { type: "pulse" }, 0.85 * pulseLit(pl)]); }
   ctx.save();
@@ -637,6 +811,15 @@ function drawOverlay(time) {
     ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); ctx.setLineDash([]);
     if (!cut) { ctx.fillStyle = ctx.strokeStyle; ctx.beginPath(); ctx.arc(b[0], b[1], 2.5, 0, Math.PI * 2); ctx.fill(); }
   }
+  // census: each creature in the ring as a dot, sized by its body, and nothing else of it
+  ctx.fillStyle = COL.green;
+  for (const f of sim.fish) {
+    if (f.dead || f.hidden || !G.probes.some((p) => p.type === "census" && Math.hypot(f.x - p.x, f.y - p.y) < p.r)) continue;
+    const sc = project(f.x, f.y, (f.z || 0.5) * depth()); if (!sc) continue;
+    const rad = Math.max(1.2, Math.min(3.5, EcologySim.bodyLen(sim, f) / 28));
+    ctx.globalAlpha = 0.55 + 0.45 * (1 - (f.z || 0.5)); ctx.beginPath(); ctx.arc(sc[0], sc[1], rad, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
   // census: a readout of the top counts in each ring
   for (const [x, y, r, p] of holes) {
     if (p.type !== "census") continue;
@@ -647,7 +830,7 @@ function drawOverlay(time) {
   }
   // tagged creatures in view get a small tick; the dived one a cyan ring
   for (const f of sim.fish) {
-    if (f.dead || f.hidden || !G.tagged.has(f.sp) || !inProbe(f.x, f.y)) continue;
+    if (f.dead || f.hidden || !G.tagged.has(f.sp) || !(inProbe(f.x, f.y, "census") || G.pinged.has(f))) continue;   // only what can be seen: a census dot, or lit by a pulse
     const s = project(f.x, f.y, (f.z || 0.5) * depth()); if (!s) continue;
     ctx.strokeStyle = "rgba(236,232,222,.5)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(s[0] - 4, s[1] - 9); ctx.lineTo(s[0] + 4, s[1] - 9); ctx.stroke();
   }
@@ -699,7 +882,7 @@ function warmCores() {
 }
 $("loading").textContent = "SHAPING THE CREATURES";
 setTimeout(() => { warmCores(); $("loading").hidden = true; showTitle(); requestAnimationFrame(frame); }, 30);
-window.__fp = { get R2() { return R2; }, get G() { return G; }, get sim() { return sim; }, T, tag, startFault, collapse, startDive, fileClaim, ui, renderLog,
+window.__fp = { openDial, turnTo, lockDial, get DIAL() { return DIAL; }, get R2() { return R2; }, get G() { return G; }, get sim() { return sim; }, T, tag, startFault, collapse, startDive, fileClaim, ui, renderLog,
   advance(sec) { for (let i = 0; i < sec * 30 && G && !G.over; i++) step(1 / 30); } };   // for tests: run the game without drawing
 })();
 </script>

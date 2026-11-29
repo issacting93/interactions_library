@@ -21,6 +21,8 @@ async def main():
         await pg.wait_for_timeout(500)
         await pg.click('[data-tool="sonar"]')
         await pg.mouse.click(195, 420)
+        await pg.click('[data-tool="census"]')
+        await pg.mouse.click(150, 560)
         for k in range(6):
             await pg.wait_for_timeout(700)
             st = await pg.evaluate("() => ({ t: +__fp.G.t.toFixed(2), pulses: __fp.G.pulses.length, pinged: __fp.G.pinged.size })")
