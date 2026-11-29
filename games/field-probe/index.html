@@ -123,6 +123,8 @@ button:focus-visible { outline: 1px solid var(--t8-accent); outline-offset: 2px;
 .dial-steps span { display: flex; gap: 6px; }
 .dial-steps button { flex: 1; height: 44px; border-radius: 10px; border: 1px solid var(--t8-line-4); font-size: 12px; color: var(--t8-ink-2); }
 .dial-note { width: min(100%, 420px); margin-top: 10px; font-size: 10px; letter-spacing: .14em; line-height: 1.6; color: var(--t8-ink-2); text-transform: uppercase; }
+.unlocks { margin: 4px 0 6px; display: grid; gap: 6px; font-size: 10px; letter-spacing: .18em; text-align: left; }
+.unlocks span { color: var(--t8-ink-2); }
 #loading { position: fixed; z-index: 8; inset: 0; background: var(--t8-ground); display: flex; align-items: center; justify-content: center; font-size: 10px; letter-spacing: .3em; color: var(--t8-ink-2); }
 </style>
 </head>
@@ -163,6 +165,7 @@ button:focus-visible { outline: 1px solid var(--t8-accent); outline-offset: 2px;
   <h1>FIELD PROBE</h1>
   <p>You are a research drone over a living tank. Something in the food web will start to fail. Place probes to watch it, tag what lives here, dive into a creature to see through it, then file a claim and build the fix before the ecology collapses and the Maw rises. What you learn is kept between runs.</p>
   <div class="stats" id="guideStats"></div>
+  <div class="unlocks" id="unlockList"></div>
   <button class="big" id="start">BEGIN RUN</button>
 </div>
 <div class="screen" id="end" hidden></div>
@@ -221,6 +224,17 @@ const GKEY = "field-probe-guide-v1";
 const guide = (() => { try { return Object.assign({ species: {}, web: {}, runs: 0, best: 0, causes: [] }, JSON.parse(localStorage.getItem(GKEY) || "{}")); } catch (e) { return { species: {}, web: {}, runs: 0, best: 0, causes: [] }; } })();
 const saveGuide = () => { try { localStorage.setItem(GKEY, JSON.stringify(guide)); } catch (e) {} };
 
+// what earlier runs earned: knowledge in the guide turns into equipment
+const UNLOCKS = [
+  { id: "slot", need: (g) => Object.keys(g.web).length >= 6, says: "A FOURTH PROBE SLOT", at: "6 CONFIRMED LINKS" },
+  { id: "regen", need: (g) => Object.keys(g.species).length >= 12, says: "FASTER ENERGY", at: "12 SPECIES KNOWN" },
+  { id: "kit", need: (g) => g.runs >= 3, says: "+2 STARTING ENERGY", at: "3 RUNS" },
+];
+function unlocks() {
+  const has = (id) => UNLOCKS.find((u) => u.id === id).need(guide);
+  return { slots: T.probeSlots + (has("slot") ? 1 : 0), regen: has("regen") ? 4.5 : T.energyRegen, energy: has("kit") ? 2 : 0 };
+}
+
 /* ---------- canvases ---------- */
 const glC = $("gl"), ov = $("ov"), ctx = ov.getContext("2d");
 let R = null, cssW = 0, cssH = 0, dpr = 1;
@@ -265,9 +279,9 @@ function newRun() {
   // settle the tank a little before the run starts
   for (let i = 0; i < 60; i++) { EcologySim.step(sim, 1 / 30); EcologyDiet.step(diet, 1 / 30); }
 
-  const n = SP().length, base = { ...sim.pop }, want = EcologySim.desired(sim);
+  const n = SP().length, base = { ...sim.pop }, want = EcologySim.desired(sim), U = unlocks();
   G = {
-    seed, t: 0, health: 100, energy: 6, samples: 0, fixedN: 0, faultN: 0, over: false,
+    seed, t: 0, health: 100, energy: 6 + U.energy, slots: U.slots, regen: U.regen, maw: null, opened: {}, samples: 0, fixedN: 0, faultN: 0, over: false,
     base, want, web: buildWeb(), probes: [], structs: [],
     tagged: new Set(), sampled: new Set(),
     meals: {},           // "a>b" -> { n, by: Set(sources) } witnessed this run
@@ -284,7 +298,7 @@ function newRun() {
   // what earlier runs learned: known species start tagged (their samples still have to be earned by tagging one this run)
   SP().forEach((x, i) => { if (guide.species[x.key]) G.tagged.add(i); });
   guide.runs++; saveGuide();
-  ui.logOpen = false; $("logSheet").hidden = true; $("diveSheet").hidden = true; $("end").hidden = true;
+  DIAL.rings = null; ui.logOpen = false; $("logSheet").hidden = true; $("diveSheet").hidden = true; $("end").hidden = true;
   say("RUN " + String(guide.runs).padStart(3, "0") + " · SEED " + seed);
 }
 
@@ -309,7 +323,8 @@ function pickFault() {
   }
   if (!opts.length) return null;
   const o = opts[Math.floor(Math.random() * opts.length)];
-  return { ...o, t0: G.t, ramp: T.ramp[Math.min(G.faultN, T.ramp.length - 1)], sev: 0, fixed: false, fixT: 0 };
+  // from the third fault of a run on, the knock-on reaches two steps down the web: the symptoms show further from the cause
+  return { ...o, t0: G.t, ramp: T.ramp[Math.min(G.faultN, T.ramp.length - 1)], sev: 0, fixed: false, fixT: 0, depth: G.faultN >= 2 ? 2 : 1 };
 }
 function startFault() {
   G.fault = pickFault(); G.faultN++;
@@ -323,12 +338,17 @@ function startFault() {
 // the fault acts on the populations through the food web: the root moves first, its prey and its hunters follow
 function applyFault() {
   const F = G.fault; if (!F) return;
-  const ease = F.fixed ? Math.max(0, 1 - (G.t - F.fixT) / 20) : 1, s = F.sev * ease, keys = SP().map((x) => x.key), pop = {};
-  for (const k of keys) pop[k] = G.base[k];
-  const r = F.root, mul = (i, m) => { const k = keys[i]; pop[k] = Math.max(0, (G.base[k] || 0) * m); };
-  if (F.kind === "vanish") { mul(r, 1 - s); for (const p of G.web.eats[r]) mul(p, 1 + 0.9 * s); for (const h of G.web.eatenBy[r]) mul(h, 1 - 0.5 * s); }
-  if (F.kind === "surge") { mul(r, 1 + 1.6 * s); for (const p of G.web.eats[r]) mul(p, 1 - 0.65 * s); for (const h of G.web.eatenBy[r]) mul(h, 1 + 0.4 * s); }
-  if (F.kind === "blight") { mul(r, 1 - 0.7 * s); for (const p of G.web.eats[r]) mul(p, 1 + 0.6 * s); }
+  const ease = F.fixed ? Math.max(0, 1 - (G.t - F.fixT) / 20) : 1, s = F.sev * ease, keys = SP().map((x) => x.key), fac = new Float64Array(keys.length).fill(1);
+  const r = F.root, E = G.web.eats, B = G.web.eatenBy, m = (i, x) => { fac[i] *= x; };
+  // the second ring: what the first ring's species eat, and what eats them (the later faults of a run reach this far)
+  const ring2 = (set, of) => { const out = new Set(); for (const i of set) for (const j of of[i]) if (j !== r && !set.has(j)) out.add(j); return out; };
+  if (F.kind === "vanish") { m(r, 1 - s); for (const p of E[r]) m(p, 1 + 0.9 * s); for (const h of B[r]) m(h, 1 - 0.5 * s);
+    if (F.depth > 1) { for (const q of ring2(E[r], E)) m(q, 1 - 0.45 * s); for (const q of ring2(B[r], B)) m(q, 1 - 0.25 * s); } }
+  if (F.kind === "surge") { m(r, 1 + 1.6 * s); for (const p of E[r]) m(p, 1 - 0.65 * s); for (const h of B[r]) m(h, 1 + 0.4 * s);
+    if (F.depth > 1) { for (const q of ring2(E[r], E)) m(q, 1 + 0.45 * s); for (const q of ring2(B[r], B)) m(q, 1 + 0.2 * s); } }
+  if (F.kind === "blight") { m(r, 1 - 0.7 * s); for (const p of E[r]) m(p, 1 + 0.6 * s);
+    if (F.depth > 1) for (const q of ring2(E[r], E)) m(q, 1 - 0.35 * s); }
+  const pop = {}; keys.forEach((k, i) => { pop[k] = Math.max(0, (G.base[k] || 0) * fac[i]); });
   EcologySim.setPop(sim, pop);
   if (F.fixed && ease === 0) { G.fault = null; G.nextFaultAt = G.t + T.betweenFaults; if (F.kind === "blight") sim.hooks.onCatch = G.dietCatch; }
 }
@@ -402,16 +422,24 @@ function setMode(m) {
 }
 function hint() {
   const m = G && G.mode, h = $("hint");
-  h.textContent = !G ? "" : G.dive ? "DIVING · WHAT IT CHASES IS AMBER · WHAT HUNTS IT IS RED" :
-    m === "sonar" ? "TAP THE TANK TO PLACE A SONAR PROBE · IT WITNESSES HUNTS AND MEALS" :
-    m === "census" ? "TAP THE TANK TO PLACE A CENSUS PROBE · IT COUNTS WHO LIVES THERE" :
+  if (!G || G.over) { h.textContent = ""; return; }
+  const F = G.fault;
+  h.textContent = G.dive ? "DIVING · WHAT IT CHASES IS AMBER · WHAT HUNTS IT IS RED" :
+    m === "sonar" ? "TAP THE TANK · A SONAR PROBE PINGS AND LIGHTS WHAT ITS PULSE TOUCHES" :
+    m === "census" ? "TAP THE TANK · A CENSUS PROBE SHOWS WHO LIVES THERE AS DOTS" :
     m === "tag" ? "TAP A CENSUS DOT OR A CREATURE A PULSE LIT TO TAG IT" :
-    G.probes.length ? "" : "START WITH A PROBE · THEN TAG WHAT YOU SEE";
+    G.maw && !G.maw.leaving ? "THE MAW HUNTS YOUR PROBES · FILE THE RIGHT CLAIM AND IT LEAVES" :
+    // the walkthrough: the next thing to do, until the player has done each once
+    !G.probes.length ? "START · PLACE A SONAR OR CENSUS PROBE" :
+    !G.tagged.size ? "TAG A FEW SPECIES · EACH NEW ONE GIVES A SAMPLE FOR A DIVE" :
+    !F && G.t < G.nextFaultAt ? "LEARN THE BASELINE · SOMETHING WILL START TO DRIFT" :
+    F && !F.fixed && F.sev > 0.12 && !G.opened.log ? "SOMETHING IS DRIFTING · OPEN THE LOG AND READ THE CENSUS" :
+    F && !F.fixed && F.sev > 0.35 && !G.opened.dial ? "WHEN YOU KNOW THE ROOT · OPEN THE CLAIM DIAL FROM THE LOG" : "";
 }
 document.querySelectorAll(".tool").forEach((b) => b.addEventListener("click", () => {
   if (!G || G.over) return;
   const t = b.dataset.tool;
-  if (t === "log") { ui.logOpen = !ui.logOpen; $("diveSheet").hidden = true; $("logSheet").hidden = !ui.logOpen; if (ui.logOpen) renderLog(); setMode(null); b.classList.toggle("on", ui.logOpen); return; }
+  if (t === "log") { G.opened.log = true; ui.logOpen = !ui.logOpen; $("diveSheet").hidden = true; $("logSheet").hidden = !ui.logOpen; if (ui.logOpen) renderLog(); setMode(null); b.classList.toggle("on", ui.logOpen); return; }
   if (t === "dive") { if (G.dive) return; ui.logOpen = false; $("logSheet").hidden = true; const s = $("diveSheet"); s.hidden = !s.hidden; if (!s.hidden) renderDive(); return; }
   $("logSheet").hidden = true; $("diveSheet").hidden = true; ui.logOpen = false;
   setMode(t);
@@ -433,7 +461,7 @@ ov.addEventListener("pointerdown", (e) => {
     const p = toTank(sx, sy, depth() * 0.45); if (!p) return;
     const x = Math.max(0, Math.min(sim.bounds.w, p[0])), y = Math.max(0, Math.min(sim.bounds.h, p[1]));
     G.energy -= T.probeCost;
-    if (G.probes.length >= T.probeSlots) { const old = G.probes.shift(); say("PROBE " + old.type.toUpperCase() + " RECALLED"); }
+    if (G.probes.length >= G.slots) { const old = G.probes.shift(); say("PROBE " + old.type.toUpperCase() + " RECALLED"); }
     G.probes.push({ type: G.mode, x, y, r: T.probeR, t: G.t, nextPing: G.t + 0.2 });
     say(G.mode.toUpperCase() + " PROBE DEPLOYED");
     setMode(null); return;
@@ -523,13 +551,34 @@ function renderLog() {
   const od = $("openDial"); if (od) od.addEventListener("click", openDial);
 }
 // -> "ok" | "wrong" (wrong species or cause) | "tool" (right root, wrong structure) | null (could not file)
+// a structure built by a claim acts in the tank for a while, right or wrong: a lure beacon pulls its species into a whirl, a nursery
+// lays new ones of its species beside it, a cure pod sends out a cleansing pulse. A wrong one does the same to the wrong species.
+const STRUCT_LIFE = { lure: 26, nursery: 14, cure: 8 };
+function build(fix, sp, ok) {
+  const at = G.probes.length ? G.probes[G.probes.length - 1] : { x: sim.bounds.w / 2, y: sim.bounds.h / 2 };
+  // beside the last probe, each new one a step round from the others there, so their labels do not sit on each other
+  const k = G.structs.filter((o) => Math.hypot(o.x0 - at.x, o.y0 - at.y) < 1).length, a = -Math.PI / 2 + k * 1.1, d = k ? 110 : 0;
+  const st = { fix, sp, ok, x0: at.x, y0: at.y, x: at.x + Math.cos(a) * d, y: at.y + Math.sin(a) * d, t: G.t, until: G.t + STRUCT_LIFE[fix], name: FIXES[fix], acc: 0 };
+  G.structs.push(st); syncVortices();
+  return st;
+}
+function syncVortices() {
+  EcologySim.setVortices(sim, G.structs.filter((st) => st.fix === "lure" && G.t < st.until).map((st) => ({ x: st.x, y: st.y, radius: 420, strength: 1.3, species: new Set([st.sp]) })));
+}
+function stepStructs(dt) {
+  let changed = false;
+  for (const st of G.structs) {
+    if (G.t >= st.until) { if (!st.done) { st.done = true; changed = true; } continue; }
+    if (st.fix === "nursery" && (st.acc += dt) > 1.6) { st.acc = 0; const a = Math.random() * 6.283, d = Math.random() * 120; EcologySim.spawnAt(sim, st.sp, st.x + Math.cos(a) * d, st.y + Math.sin(a) * d, 0.5); }
+  }
+  if (changed) syncVortices();
+}
 function fileClaim(sp, kind, fix) {
   const F = G.fault; if (!F || F.fixed || G.energy < T.claimCost || sp == null || !kind || !fix) return null;
   G.energy -= T.claimCost;
-  const at = G.probes.length ? G.probes[G.probes.length - 1] : { x: sim.bounds.w / 2, y: sim.bounds.h / 2 };
   if (sp === F.root && kind === F.kind && fix === KINDS[kind].fixKey) {
     F.fixed = true; F.fixT = G.t; G.fixedN++;
-    G.structs.push({ x: at.x, y: at.y, name: FIXES[fix], ok: true, t: G.t });
+    build(fix, sp, true);
     guide.causes.push(KINDS[kind].name + " · " + SP()[sp].key); saveGuide();
     say("CLAIM HOLDS · " + KINDS[kind].fix + " " + KINDS[kind].fixSays.toUpperCase());
     return "ok";
@@ -537,7 +586,7 @@ function fileClaim(sp, kind, fix) {
   const tool = sp === F.root && kind === F.kind;
   G.health = Math.max(0, G.health - (tool ? Math.round(T.wrongHit / 2) : T.wrongHit));
   if (!tool) G.ruled.push({ sp, kind });
-  G.structs.push({ x: at.x, y: at.y, name: FIXES[fix], ok: false, t: G.t });
+  build(fix, sp, false);
   say(tool ? "RIGHT ROOT · WRONG STRUCTURE · " + FIXES[fix] + " DID NOTHING FOR IT" : "BACKFIRE · " + FIXES[fix] + " MADE IT WORSE");
   return tool ? "tool" : "wrong";
 }
@@ -565,10 +614,11 @@ function openDial() {
   DIAL.rings = {};
   for (const k of ["outer", "middle", "inner"]) {
     const n = items[k].length, step = 360 / n, prev = keep && keep[k] && keep[k].items[keep[k].sel];
-    let sel = prev ? Math.max(0, items[k].findIndex((it) => it.v === prev.v)) : 0;
+    // where each ring starts says nothing: the last claim's choices, or a random slot
+    let sel = prev ? items[k].findIndex((it) => it.v === prev.v) : -1; if (sel < 0) sel = Math.floor(Math.random() * n);
     DIAL.rings[k] = { items: items[k], step, sel, a: -sel * step };
   }
-  DIAL.open = true; DIAL.busy = false; $("claimDial").hidden = false;
+  DIAL.open = true; DIAL.busy = false; G.opened.dial = true; $("claimDial").hidden = false;
   drawDial(); dialRead();
 }
 function closeDial() { DIAL.open = false; $("claimDial").hidden = true; if (ui.logOpen) renderLog(); }
@@ -682,6 +732,41 @@ function dialShake(k) {
   (function tick(now) { const u = (now - t0) / 320; if (u >= 1) { svg.style.transform = ""; return; } const j = (1 - u) * 5 * k, step = Math.floor(u * 5); svg.style.transform = `translate(${(((step * 37) % 7) - 3) / 3 * j}px, ${(((step * 53) % 7) - 3) / 3 * j}px)`; requestAnimationFrame(tick); })(t0);
 }
 
+/* ---------- the Maw: when the ecology nears collapse, something huge comes in from the edge and eats its way inward, toward your probes ----------
+   It is a guest of the tank (moved here, never respawned), a Lattice Eel's body four and a half times over. Nothing in the web can eat it.
+   The fog hides it like anything else: a sonar pulse or a census ring shows it, and the HUD points toward it from the screen's edge. */
+const MAW = { appearAt: 35, speed: 42, scale: 4.5, bite: 0.3, toll: 0.12 };   // about 30 s from its arrival to the end if nothing is done
+function stepMaw(dt) {
+  const F = G.fault, danger = F && !F.fixed && G.health < MAW.appearAt;
+  if (!G.maw && danger) {
+    const f = EcologySim.add(sim, "eel"); if (!f) return;
+    const side = Math.floor(Math.random() * 4), W = sim.bounds.w, H = sim.bounds.h;
+    f.x = side === 0 ? -60 : side === 1 ? W + 60 : Math.random() * W; f.y = side === 2 ? -60 : side === 3 ? H + 60 : Math.random() * H;
+    f.scale = MAW.scale; f.z = 0.7; f.fade = 1; f.maw2 = true;
+    G.maw = { f, eaten: 0, leaving: false, ang: 0 }; say("SEISMIC · SOMETHING HUGE ENTERED THE TANK");
+  }
+  const M = G.maw; if (!M) return;
+  const f = M.f; if (f.dead || !sim.fish.includes(f)) { G.maw = null; return; }
+  M.leaving = !danger;
+  // where it goes: the nearest probe (it hears them), else the middle; leaving, back out the nearest edge
+  const W = sim.bounds.w, H = sim.bounds.h;
+  let tx = W / 2, ty = H / 2;
+  if (M.leaving) { const ex = f.x < W / 2 ? -200 : W + 200; tx = ex; ty = f.y; }
+  else if (G.probes.length) { let bd = 1e9; for (const p of G.probes) { const d = Math.hypot(p.x - f.x, p.y - f.y); if (d < bd) { bd = d; tx = p.x; ty = p.y; } } }
+  const want = Math.atan2(ty - f.y, tx - f.x) + Math.sin(G.t * 0.7) * 0.35, da = Math.atan2(Math.sin(want - M.ang), Math.cos(want - M.ang));
+  M.ang += Math.max(-1.2 * dt, Math.min(1.2 * dt, da));
+  const v = MAW.speed * (M.leaving ? 1.6 : 1);
+  f.vx = Math.cos(M.ang) * v; f.vy = Math.sin(M.ang) * v; f.ang = M.ang; f.x += f.vx * dt; f.y += f.vy * dt; f.z += (0.6 - f.z) * dt;
+  if (M.leaving && (f.x < -150 || f.x > W + 150)) { EcologySim.kill(sim, f); G.maw = null; say("THE MAW HAS LEFT THE TANK"); return; }
+  // its mouth: whatever is in reach is gone, and the tank feels each one
+  const reach = EcologySim.bodyLen(sim, f) * MAW.bite;
+  for (const o of sim.fish) { if (o === f || o.dead || o.guest || o.caught) continue; if (Math.hypot(o.x - f.x, o.y - f.y) < reach) { EcologySim.kill(sim, o); M.eaten++; if (!M.leaving) G.health -= MAW.toll; } }
+  // a probe it reaches is crushed
+  const hit = G.probes.findIndex((p) => Math.hypot(p.x - f.x, p.y - f.y) < reach * 0.8);
+  if (hit >= 0 && !M.leaving) { const p = G.probes.splice(hit, 1)[0]; say("PROBE LOST · THE MAW CRUSHED YOUR " + p.type.toUpperCase()); }
+}
+const mawSeen = () => G.maw && (G.pinged.has(G.maw.f) || inProbe(G.maw.f.x, G.maw.f.y, "census"));
+
 /* ---------- the end ---------- */
 function collapse() {
   G.over = true; endDive(); if (DIAL.open) closeDial();
@@ -691,10 +776,11 @@ function collapse() {
   const e = $("end");
   e.innerHTML = `<div class="sub">THE ECOLOGY COLLAPSED · DAY ${String(Math.floor(G.t / T.day) + 1).padStart(2, "0")}</div><h1 class="red">THE MAW RISES</h1>
     <p>${F ? `The root was <b style="color:var(--t8-ink)">${KINDS[F.kind].name} · ${nameOf(F.root)}</b>: ${KINDS[F.kind].says}. Its prey were ${[...G.web.eats[F.root]].map(nameOf).join(", ") || "none"}; its hunters ${[...G.web.eatenBy[F.root]].map(nameOf).join(", ") || "none"}.` : "The tank gave out."}</p>
+    ${G.maw ? `<p>The Maw ate ${G.maw.eaten} creatures before the end.</p>` : ""}
     <div class="stats"><div>${G.fixedN}<small>FAULTS FIXED</small></div><div>${G.tagged.size}<small>TAGGED</small></div><div>${Object.keys(guide.web).length}<small>LINKS IN GUIDE</small></div></div>
     <p>The field guide keeps every species and confirmed link. Next run you start knowing them.</p>
     <button class="big" id="again">NEW RUN</button>`;
-  e.hidden = false; $("again").addEventListener("click", newRun);
+  e.hidden = false; $("again").addEventListener("click", () => { e.hidden = true; showTitle(); });
 }
 
 /* ---------- the loop ---------- */
@@ -702,10 +788,10 @@ function step(dt) {
   if (!G || G.over) return;
   G.t += dt;
   EcologySim.step(sim, dt); EcologyDiet.step(diet, dt);
-  G.enAcc += dt; if (G.enAcc >= T.energyRegen) { G.enAcc = 0; G.energy = Math.min(T.energyMax, G.energy + 1); }
+  G.enAcc += dt; if (G.enAcc >= G.regen) { G.enAcc = 0; G.energy = Math.min(T.energyMax, G.energy + 1); }
   if (!G.fault && G.t >= G.nextFaultAt) startFault();
   if (G.fault) { const F = G.fault; if (!F.fixed) F.sev = Math.min(1, (G.t - F.t0) / F.ramp); }
-  sense(dt); stepDive(dt); stepPulses();
+  sense(dt); stepDive(dt); stepPulses(); stepStructs(dt); stepMaw(dt);
   G.tickAcc += dt;
   if (G.tickAcc >= T.tick) {
     G.tickAcc = 0; applyFault();
@@ -720,11 +806,13 @@ function hud() {
   const t = G.t, d = Math.floor(t / T.day) + 1, s = Math.floor(t % T.day);
   $("dayLbl").textContent = "DAY " + String(d).padStart(2, "0"); $("clock").textContent = "00:" + String(s).padStart(2, "0");
   $("energy").textContent = G.energy; $("samples").textContent = G.samples; $("fixed").textContent = G.fixedN;
+  const bars = $("meter").children;
   const F = G.fault, sev = F && !F.fixed ? F.sev : 0, st = $("status"), cls = G.health < 35 || sev > 0.6 ? "bad" : sev > 0.15 || G.health < 70 ? "warn" : "";
   st.className = "status " + cls; $("meter").className = "meter " + cls;
   const hp = String(Math.round(G.health)).padStart(3, " ") + "%";
   $("statusTx").textContent = (cls === "bad" ? "COLLAPSE RISK " : cls === "warn" ? "DRIFT " : F && F.fixed ? "RECOVERING " : "STABLE ") + hp;
-  const bars = $("meter").children; for (let i = 0; i < bars.length; i++) bars[i].classList.toggle("on", i < Math.round(G.health / 5));
+  if (G.maw && !G.maw.leaving) { st.className = "status bad"; $("meter").className = "meter bad"; $("statusTx").textContent = "MAW IN TANK " + hp; }
+  for (let i = 0; i < bars.length; i++) bars[i].classList.toggle("on", i < Math.round(G.health / 5));
   $("logN").textContent = Object.keys(G.meals).length + " · " + G.tagged.size;
   document.querySelector('[data-tool="dive"]').disabled = G.samples < 1 && !G.dive;
 }
@@ -829,6 +917,18 @@ function drawOverlay(time) {
     ctx.globalAlpha = 0.55 + 0.45 * (1 - (f.z || 0.5)); ctx.beginPath(); ctx.arc(sc[0], sc[1], rad, 0, Math.PI * 2); ctx.fill();
   }
   ctx.globalAlpha = 1;
+  // the Maw: a census ring shows it as a red mass; unseen, a red bearing on the screen's edge, pulsing
+  if (G.maw) {
+    const f = G.maw.f, sc = project(f.x, f.y, (f.z || 0.5) * depth());
+    if (sc && inProbe(f.x, f.y, "census")) { ctx.fillStyle = COL.red; ctx.globalAlpha = 0.85; ctx.beginPath(); ctx.arc(sc[0], sc[1], 9, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
+    if (sc && !mawSeen()) {
+      const cx0 = cssW / 2, cy0 = cssH / 2, a = Math.atan2(sc[1] - cy0, sc[0] - cx0), mx = cssW / 2 - 22, my = cssH / 2 - 120;
+      const k = Math.min(mx / Math.abs(Math.cos(a) || 1e-6), my / Math.abs(Math.sin(a) || 1e-6)), ex = cx0 + Math.cos(a) * k, ey = cy0 + Math.sin(a) * k;
+      ctx.save(); ctx.translate(ex, ey); ctx.rotate(a); ctx.globalAlpha = 0.55 + 0.45 * Math.abs(Math.sin(time * 4));
+      ctx.strokeStyle = COL.red; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(-8, -7); ctx.lineTo(2, 0); ctx.lineTo(-8, 7); ctx.moveTo(-14, -7); ctx.lineTo(-4, 0); ctx.lineTo(-14, 7); ctx.stroke(); ctx.restore();
+      ctx.fillStyle = COL.red; ctx.globalAlpha = 1; ctx.fillText("MAW", ex - 10, ey + (ey > cy0 ? -14 : 16));
+    }
+  }
   // census: a readout of the top counts in each ring
   for (const [x, y, r, p] of holes) {
     if (p.type !== "census") continue;
@@ -844,12 +944,19 @@ function drawOverlay(time) {
     ctx.strokeStyle = "rgba(236,232,222,.5)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(s[0] - 4, s[1] - 9); ctx.lineTo(s[0] + 4, s[1] - 9); ctx.stroke();
   }
   if (G.dive && G.dive.f) { const s = project(G.dive.f.x, G.dive.f.y, (G.dive.f.z || 0.5) * depth()); if (s) { ctx.strokeStyle = COL.cyan; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(s[0], s[1], 18, 0, Math.PI * 2); ctx.stroke(); } }
-  // built structures: a hex with its name
+  // built structures: a hex with its name; while it works, its reach (a lure's whirl turning, a cure's pulse going out)
   for (const st of G.structs) {
-    const s = project(st.x, st.y, zd); if (!s) continue;
-    ctx.strokeStyle = st.ok ? COL.green : COL.red; ctx.lineWidth = 1.3; ctx.beginPath();
-    for (let k = 0; k < 6; k++) { const a = Math.PI / 6 + k * Math.PI / 3; const px = s[0] + Math.cos(a) * 12, py = s[1] + Math.sin(a) * 12; k ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
-    ctx.closePath(); ctx.stroke(); ctx.fillStyle = ctx.strokeStyle; ctx.fillText(st.name + (st.ok ? "" : " · BACKFIRED"), s[0] + 16, s[1]);
+    const sc = project(st.x, st.y, zd); if (!sc) continue;
+    const live = G.t < st.until, col = st.ok ? COL.green : COL.red;
+    ctx.globalAlpha = live ? 1 : 0.45; ctx.strokeStyle = col; ctx.lineWidth = 1.3; ctx.beginPath();
+    for (let k = 0; k < 6; k++) { const a = Math.PI / 6 + k * Math.PI / 3; const px = sc[0] + Math.cos(a) * 12, py = sc[1] + Math.sin(a) * 12; k ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
+    ctx.closePath(); ctx.stroke(); ctx.fillStyle = col; ctx.fillText(st.name + (st.ok ? "" : " · BACKFIRED") + (live ? " · " + Math.ceil(st.until - G.t) + " S" : ""), sc[0] + 16, sc[1]);
+    if (live) {
+      const rr = ringAt(st.x, st.y, st.fix === "lure" ? 420 : st.fix === "cure" ? 360 * (((G.t - st.t) / 1.6) % 1) : 140);
+      if (rr) { ctx.setLineDash(st.fix === "lure" ? [3, 6] : []); ctx.lineDashOffset = -G.t * 30; ctx.globalAlpha = st.fix === "cure" ? 1 - (((G.t - st.t) / 1.6) % 1) : 0.6;
+        ctx.beginPath(); ctx.arc(rr[0], rr[1], rr[2], 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); ctx.lineDashOffset = 0; }
+    }
+    ctx.globalAlpha = 1;
   }
   // collapse tint
   if (G.fault && !G.fault.fixed && G.health < 35) { ctx.fillStyle = `rgba(255,77,94,${(0.12 * (1 - G.health / 35)).toFixed(3)})`; ctx.fillRect(0, 0, cssW, cssH); }
@@ -876,7 +983,7 @@ function frame(now) {
     // the overlay works in CSS pixels: the camera's aspect is the canvas's, so the same matrix holds
     drawOverlay(now / 1000);
     PERF.ov += pt() - t0; t0 = pt();
-    if (G && (hudT += dt) > 0.25) { hudT = 0; hud(); }
+    if (G && (hudT += dt) > 0.25) { hudT = 0; hud(); if (!G.mode) hint(); }
     PERF.hud += pt() - t0;
   }
   requestAnimationFrame(frame);
@@ -884,6 +991,7 @@ function frame(now) {
 
 /* ---------- start ---------- */
 function showTitle() {
+  $("unlockList").innerHTML = UNLOCKS.map((u) => `<div class="${u.need(guide) ? "ok" : "unsure"}">${u.need(guide) ? "▣" : "□"} ${u.says} <span>· ${u.at}</span></div>`).join("");
   $("guideStats").innerHTML = `<div>${guide.runs}<small>RUNS</small></div><div>${Object.keys(guide.species).length}<small>SPECIES KNOWN</small></div><div>${Object.keys(guide.web).length}<small>LINKS KNOWN</small></div><div>${guide.best}<small>BEST</small></div>`;
   $("title").hidden = false;
 }
