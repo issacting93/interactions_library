@@ -123,7 +123,11 @@ button:focus-visible { outline: 1px solid var(--t8-accent); outline-offset: 2px;
 .dial-steps span { display: flex; gap: 6px; }
 .dial-steps button { flex: 1; height: 44px; border-radius: 10px; border: 1px solid var(--t8-line-4); font-size: 12px; color: var(--t8-ink-2); }
 .dial-note { width: min(100%, 420px); margin-top: 10px; font-size: 10px; letter-spacing: .14em; line-height: 1.6; color: var(--t8-ink-2); text-transform: uppercase; }
-.unlocks { margin: 4px 0 6px; display: grid; gap: 6px; font-size: 10px; letter-spacing: .18em; text-align: left; }
+.unlocks { margin: 4px 0 6px; width: min(100%, 420px); max-height: 34vh; overflow: auto; text-align: left; }
+.anc-fig { display: flex; justify-content: center; margin: 6px 0 2px; }
+.anc-fig img { width: min(46vw, 190px); height: auto; }
+.row .sp img.anc, .row .sp span.anc { width: 44px; height: 44px; flex: none; }
+.note.ok { color: var(--t8-loop); }
 .unlocks span { color: var(--t8-ink-2); }
 .seed { width: 100%; min-height: 68px; margin: 8px 0; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--t8-line-4); display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 14px; align-items: center; text-align: left; }
 .seed b { display: block; font-family: var(--t8-display); font-weight: 400; font-size: 13px; letter-spacing: .06em; }
@@ -173,11 +177,12 @@ button:focus-visible { outline: 1px solid var(--t8-accent); outline-offset: 2px;
 <section class="sheet" id="diveSheet" hidden></section>
 <section class="sheet" id="draftSheet" hidden></section>
 <section class="sheet" id="towerSheet" hidden></section>
+<section class="sheet" id="outpostSheet" hidden></section>
 
 <div class="screen" id="title" hidden>
   <div class="sub">A MAZE THAT RESETS EVERY DAY</div>
   <h1>RELIQUARY</h1>
-  <p>Each day the maze is gone and you start again at the landing site. Plant seeds to grow it tile by tile. You cannot see what lives in a tile: put a probe on it and listen. Tiles carry omens, and enough omens wake what one of the day's three towers holds. Read each tower's carvings against the creatures you have tagged, and seal it before it opens.</p>
+  <p>Each day the maze is gone and you start again at the landing site. Plant seeds to grow it tile by tile. You cannot see what lives in a tile: put a probe on it and listen. Tiles carry omens, and enough omens wake what one of the day's three towers holds. Read each tower's carvings against the creatures you have tagged, and seal it before it opens. Only the outpost stays: bank your samples there and build.</p>
   <div class="stats" id="guideStats"></div>
   <div class="unlocks" id="unlockList"></div>
   <button class="big" id="start">BEGIN THE DAY</button>
@@ -220,8 +225,11 @@ const T = {
   probeCost: 1, probeSlots: 3, probeR: 240,
   claimCost: 3, wrongHit: 10, sealGain: 5, tagGain: 1,
   diveTime: 20, diveR: 220,
-  omenChance: 0.5,              // a new tile carries an omen this often
-  wakeFrom: 3, wakeStep: 0.14,  // from the third omen, each new one may wake something: 14% more likely each time
+  omenChance: 0.55,             // a new tile carries an omen this often
+  wakeFrom: 3, wakeStep: 0.2,   // from the third omen, each new one may wake something: 20% more likely each time
+  ancientLen: 440,              // an ancient's length in tank units: almost a tile
+  atOutpost: 2.2,               // health a second while it is at the outpost
+  rampage: 45,                  // seconds awake before any ancient gives up its own habits and turns on the outpost
   pingEvery: 3.2, pingGrow: 1.1, pingFade: 2.8,
 };
 const FIXES = { lure: "LURE BEACON", nursery: "NURSERY", cure: "CURE POD" };
@@ -229,12 +237,12 @@ const FIXES = { lure: "LURE BEACON", nursery: "NURSERY", cure: "CURE POD" };
    the tower's silhouette (a Spire Forge template), the seal that holds it, the omens it leaves, and how it behaves awake. The tower's
    ornament is drawn by Spire Forge from the kit parts of that lineage's own creatures, so its carvings can be read against the log. */
 const LINEAGES = {
-  Spinata:  { name: "THE MAW",       tpl: "spire",      seal: "lure",    omens: ["GNAWED CARCASS", "STRIPPED SPINES"], body: "eel", speed: 42, target: "probes", eats: true },
-  Velata:   { name: "THE VEIL",      tpl: "lighthouse", seal: "cure",    omens: ["STUNG SHOAL", "DRIFTING VEILS"],     body: "angler-tailed-jelly-af60", speed: 24, target: "outpost", eats: false, drain: 6 },
-  Coronata: { name: "THE WHEEL",     tpl: "rotunda",    seal: "nursery", omens: ["CRACKED PODS", "RINGED SCARS"],      body: "glass-star", speed: 70, target: "probes", eats: false },
-  Falcata:  { name: "THE SICKLE",    tpl: "gothic",     seal: "lure",    omens: ["SLICED FRONDS", "SICKLE CUTS"],      body: "crowned-sickle-lancer", speed: 60, target: "dense", eats: true },
-  Alata:    { name: "THE DRAPE",     tpl: "pagoda",     seal: "cure",    omens: ["SHED DRAPES", "A BLIND SWARM"],      body: "drape-vampire", speed: 34, target: "outpost", eats: true },
-  Cruciata: { name: "THE CROSSWING", tpl: "shrine",     seal: "nursery", omens: ["CROSSED TRAILS", "TORN WINGS"],      body: "manta", speed: 50, target: "dense", eats: true },
+  Spinata:  { plan: "spine", name: "THE MAW",       tpl: "spire",      seal: "lure",    omens: ["GNAWED CARCASS", "STRIPPED SPINES"], body: "eel", speed: 42, target: "probes", eats: true },
+  Velata:   { plan: "veil", name: "THE VEIL",      tpl: "lighthouse", seal: "cure",    omens: ["STUNG SHOAL", "DRIFTING VEILS"],     body: "angler-tailed-jelly-af60", speed: 24, target: "outpost", eats: false, drain: 6 },
+  Coronata: { plan: "wheel", name: "THE WHEEL",     tpl: "rotunda",    seal: "nursery", omens: ["CRACKED PODS", "RINGED SCARS"],      body: "glass-star", speed: 70, target: "probes", eats: false },
+  Falcata:  { plan: "sickle", name: "THE SICKLE",    tpl: "gothic",     seal: "lure",    omens: ["SLICED FRONDS", "SICKLE CUTS"],      body: "crowned-sickle-lancer", speed: 60, target: "dense", eats: true },
+  Alata:    { plan: "drape", name: "THE DRAPE",     tpl: "pagoda",     seal: "cure",    omens: ["SHED DRAPES", "A BLIND SWARM"],      body: "drape-vampire", speed: 34, target: "outpost", eats: true },
+  Cruciata: { plan: "cross", name: "THE CROSSWING", tpl: "shrine",     seal: "nursery", omens: ["CROSSED TRAILS", "TORN WINGS"],      body: "manta", speed: 50, target: "dense", eats: true },
 };
 const LINS = Object.keys(LINEAGES);
 // what a seed grows into: a habitat with its own likely residents (three kinds from its pool, each day's draw different)
@@ -252,20 +260,47 @@ const cellName = (c, r) => "ABCDEF"[c] + (r + 1);
 
 /* ---------- the codex (lasts between days): the maze resets, what you understand does not ---------- */
 const GKEY = "field-probe-maze-v1";
-const guide = (() => { const d = { species: {}, web: {}, biomes: {}, ancients: {}, days: 0, quiet: 0, best: 0 };
+const guide = (() => { const d = { species: {}, web: {}, biomes: {}, ancients: {}, days: 0, quiet: 0, best: 0, bank: 0, built: {} };
   try { Object.assign(d, JSON.parse(localStorage.getItem(GKEY) || "{}")); } catch (e) {}
   for (const L of LINS) d.ancients[L] = Object.assign({ seal: null, not: {}, omens: {}, woke: 0, sealed: 0, named: false }, d.ancients[L] || {});
   return d; })();
 const saveGuide = () => { try { localStorage.setItem(GKEY, JSON.stringify(guide)); } catch (e) {} };
-// the outpost at the landing site: what earlier days earned
-const UNLOCKS = [
-  { id: "battery", need: (g) => g.days >= 2, says: "OUTPOST BATTERY · +6 ENERGY A DAY", at: "2 DAYS" },
-  { id: "slot", need: (g) => Object.keys(g.species).length >= 12, says: "A FOURTH PROBE SLOT", at: "12 SPECIES KNOWN" },
-  { id: "cache", need: (g) => LINS.some((L) => g.ancients[L].sealed > 0), says: "SEED CACHE · THE FIRST SEED IS FREE", at: "SEAL ONE TOWER" },
+/* The outpost at the landing site is the one thing that is still there in the morning. Samples left at the end of a day are banked
+   there, and the bank pays for modules. A module, once built, stands every day after. */
+const MODULES = [
+  { id: "cell",    name: "CELL BANK",       cost: 4,  says: "+6 ENERGY EVERY DAY" },
+  { id: "vault",   name: "SEED VAULT",      cost: 5,  says: "THE FIRST SEED OF A DAY IS FREE" },
+  { id: "mast",    name: "LISTENING MAST",  cost: 6,  says: "A SONAR STANDS ON THE LANDING SITE ALL DAY, IN NO SLOT" },
+  { id: "rack",    name: "PROBE RACK",      cost: 8,  says: "A FOURTH PROBE SLOT" },
+  { id: "ward",    name: "WARD RING",       cost: 8,  says: "WHAT REACHES THE OUTPOST BREAKS IT HALF AS FAST" },
+  { id: "archive", name: "CARVING ARCHIVE", cost: 10, says: "A TOWER WHOSE LINEAGE YOU HAVE SEALED BEFORE IS RECOGNISED BY ITS SILHOUETTE" },
 ];
-function unlocks() {
-  const has = (id) => UNLOCKS.find((u) => u.id === id).need(guide);
-  return { slots: T.probeSlots + (has("slot") ? 1 : 0), energy: has("battery") ? 6 : 0, freeSeed: has("cache") };
+const has = (id) => !!guide.built[id];
+function unlocks() { return { slots: T.probeSlots + (has("rack") ? 1 : 0), energy: has("cell") ? 6 : 0, freeSeed: has("vault") }; }
+// build a module from the bank. In the middle of a day it starts working at once where it can.
+function buildModule(id) {
+  const m = MODULES.find((q) => q.id === id); if (!m || has(id) || guide.bank < m.cost) return false;
+  guide.bank -= m.cost; guide.built[id] = 1; saveGuide();
+  if (G && !G.over) {
+    if (id === "cell") G.energy += 6;
+    if (id === "rack") G.slots++;
+    if (id === "mast") raiseMast();
+    say("OUTPOST · " + m.name + " BUILT");
+  }
+  return true;
+}
+function raiseMast() { const [x, y] = centre(G.home); G.probes = G.probes.filter((p) => !(p.x === x && p.y === y)); G.probes.push({ type: "sonar", x, y, r: T.probeR, t: G.t, nextPing: G.t + 0.2, fixed: true }); }
+function outpostHTML() {
+  return `<div class="sec"><span>SAMPLE BANK</span><span>${guide.bank} SMP</span></div>` + MODULES.map((m) => `<div class="row"><div><div class="nm">${m.name}</div><div class="meta">${m.says}</div></div><div class="val">${has(m.id) ? `<span class="ok">BUILT</span>` : `<button class="chip" data-build="${m.id}" ${guide.bank < m.cost ? "disabled" : ""}>BUILD · ${m.cost} SMP</button>`}</div></div>`).join("");
+}
+function wireOutpost(el, again) { el.querySelectorAll("[data-build]").forEach((b) => b.addEventListener("click", () => { if (buildModule(b.dataset.build)) again(); })); }
+function openOutpost() {
+  const s = $("outpostSheet");
+  for (const id of SHEETS) $(id).hidden = true; ui.logOpen = false;
+  s.innerHTML = `<h2>OUTPOST · ${cellName(G.home.c, G.home.r)}</h2><div class="sub">THE ONE THING THE MAZE DOES NOT TAKE BACK</div>${outpostHTML()}
+    <p class="note">Samples you still hold when a day ends are banked here: all of them on a quiet day or at dusk, half if the outpost falls. Each sealed tower adds two. Today you hold ${G.samples}.</p><button class="act plain" id="outpostClose">CLOSE</button>`;
+  s.hidden = false; wireOutpost(s, openOutpost);
+  $("outpostClose").addEventListener("click", () => { s.hidden = true; });
 }
 
 /* ---------- canvases ---------- */
@@ -369,7 +404,8 @@ function newDay() {
   sim.hooks.onMeal = (a, b) => { if (prevMeal) prevMeal(a, b); witnessMeal(a, b); };
   SP().forEach((x, i) => { if (guide.species[x.key]) G.tagged.add(i); });
   G.home = grow(Math.floor((T.cols - 1) / 2), Math.floor(T.rows / 2), { biome: "landing", doors: [true, true, true, true] }, true);
-  DIAL.rings = null; ui.logOpen = false; for (const id of ["logSheet", "diveSheet", "draftSheet", "towerSheet", "end"]) $(id).hidden = true;
+  DIAL.rings = null; ui.logOpen = false; for (const id of [...SHEETS, "end"]) $(id).hidden = true;
+  if (has("mast")) raiseMast();
   say("DAY " + String(G.day).padStart(2, "0") + " · THE MAZE HAS RESET · " + G.energy + " ENERGY");
 }
 // who lives in a new tile: three kinds from its habitat's pool
@@ -385,7 +421,7 @@ function grow(c, r, seed, quiet) {
   const want = Array(SP().length).fill(0); for (const o of G.tiles) if (o) for (const q of o.res) want[q.sp] += q.n;
   SP().forEach((s, i) => { sim.pop[s.key] = (want[i] + 0.01) * sim.POP_TOTAL / cfg.count; });
   walls();
-  if (seed.biome === "spire" && G.towersLeft.length) { const lin = G.towersLeft.shift(); t.tower = { lin, seen: false, sealed: false, cracked: false, img: towerImage(lin, G.seed + c * 7 + r * 31) }; }
+  if (seed.biome === "spire" && G.towersLeft.length) { const lin = G.towersLeft.shift(); t.tower = { lin, seen: false, sealed: false, cracked: false, img: towerImage(lin, G.seed + c * 7 + r * 31) }; if (!quiet) addOmen(t, lin); }   // a standing tower strains: it always carries an omen of what it holds, until it is sealed
   if (!quiet && seed.biome !== "spire" && Math.random() < T.omenChance) addOmen(t, pick(G.lins));
   return t;
 }
@@ -417,9 +453,11 @@ function offersFor(fr) {
   const out = [];
   for (let k = 0; k < 3; k++) {
     let biome = pick(kinds);
-    if (G.towersLeft.length && ((k === 0 && placed >= 3 + 3 * towersIn) || Math.random() < 0.18) && !out.some((o) => o.biome === "spire")) biome = "spire";
+    if (G.towersLeft.length && ((k === 0 && placed >= 4 + 3 * towersIn) || Math.random() < 0.07) && !out.some((o) => o.biome === "spire")) biome = "spire";
     const doors = [0, 1, 2, 3].map((d) => { const nc = fr.c + DIRS[d][0], nr = fr.r + DIRS[d][1]; return nc >= 0 && nr >= 0 && nc < T.cols && nr < T.rows && Math.random() < 0.55; });
     doors[pick(fr.from)] = true;
+    // the maze must not close on itself: while the open edge is short, the first seed always opens a new door if the cell has room for one
+    if (k === 0 && frontier().length <= 2) { const room = [0, 1, 2, 3].filter((d) => { const nc = fr.c + DIRS[d][0], nr = fr.r + DIRS[d][1]; return nc >= 0 && nr >= 0 && nc < T.cols && nr < T.rows && !tileAt(nc, nr); }); if (room.length && !room.some((d) => doors[d])) doors[pick(room)] = true; }
     const fresh = doors.filter((on, d) => on && !tileAt(fr.c + DIRS[d][0], fr.r + DIRS[d][1])).length;
     out.push({ biome, doors, cost: 1 + fresh });   // every new door it opens costs: a dead end is cheap, a crossroads dear
   }
@@ -478,6 +516,58 @@ function towerImage(lin, seed) {
   } catch (e) { img.src = thumb(ES.SPECIES.findIndex((s) => s.key === LINEAGES[lin].body), 300, 450, true) || ""; img.fallback = true; }
   return img;
 }
+/* ---------- the ancients' bodies: each assembled from the kit parts of its own lineage, on its own plan ----------
+   The same pool the lineage's tower is carved from, so what a pulse shows of the thing can be read against the towers.
+   Drawn head-up in a 600 x 600 box; a fixed seed per lineage, so an ancient looks the same every day (it is a law, like its seal). */
+const ancientCache = {};
+function ancientArt(lin) {
+  if (ancientCache[lin]) return ancientCache[lin];
+  const art = (ancientCache[lin] = { img: new Image(), src: "" });
+  try {
+    if (!KIT) throw new Error("no kit");
+    const sheets = new Set(); for (const sp of ES.SPECIES) if (sp.order === lin) { sheets.add(sp.sheet || sp.key); sheets.add(sp.key); }
+    const pool = window.ForgeKit.pools(KIT.parts, sheets), R = window.ForgeKit.rng(1000 + LINS.indexOf(lin) * 7919), out = [], defs = new Map();
+    const size = (p) => Math.max(p.w, p.h);
+    const big = (role, k = 0) => pool[role].slice().sort((a, b) => size(b) - size(a))[Math.min(k, pool[role].length - 1)] || null;
+    const any = (role) => (pool[role].length ? pool[role][Math.floor(R() * pool[role].length)] : null);
+    // a part at (x, y), its longest side `len` px, turned `rot` degrees; a side part gets its mirror across the axis unless told not to
+    const put = (p, x, y, len, rot = 0, o = {}) => {
+      if (!p) return;
+      const sc = len / size(p), g = `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${rot.toFixed(1)}) scale(${sc.toFixed(3)} ${(o.flip ? -sc : sc).toFixed(3)})"${o.op ? ` opacity="${o.op}"` : ""}>${p.svg.replace(/stroke-width="([\d.]+)"/g, (_, v) => `stroke-width="${(v * 1.5 / sc).toFixed(3)}"`)}</g>`;
+      out.push(g); if (o.pair !== false && (p.side !== "center" || o.pair) && Math.abs(x - 300) > 1) out.push(`<g transform="matrix(-1 0 0 1 600 0)">${g}</g>`);
+      if (p.defs) defs.set(p.id, p.defs);
+    };
+    const spineDown = (y0, y1, a, b, ribs) => { const seg = any("segment") || any("bead"), rib = ribs && any("rib"); let y = y0, k = 0; while (y < y1 && k++ < 40) { const u = (y - y0) / (y1 - y0), len = a + (b - a) * u; put(seg, 300, y, len); if (rib && k % 2) put(rib, 300 - len * 0.55 - 22, y, len * 1.5, -8 - 20 * u); y += len * 0.78; } };
+    const ring = (p, cx, cy, r, n, len, a0 = 0, a1 = 360, spin = 0) => { for (let i = 0; i < n; i++) { const th = (a0 + (a1 - a0) * (a1 - a0 >= 360 ? i / n : n === 1 ? 0.5 : i / (n - 1))) * Math.PI / 180; put(p, cx + r * Math.sin(th), cy - r * Math.cos(th), len, th * 180 / Math.PI + spin, { pair: false }); } };
+    const plan = LINEAGES[lin].plan;
+    if (plan === "spine") {          // THE MAW: jaws, a long ribbed spine, a barbed tail
+      put(big("blade"), 248, 78, 130, -24); put(big("blade", 1), 222, 120, 100, -52);
+      spineDown(150, 520, 74, 26, true); put(big("lamp"), 300, 108, 118); put(any("spire"), 300, 552, 80, 0, { flip: true });
+    } else if (plan === "veil") {    // THE VEIL: a bell, and strands trailing from it
+      put(big("halo"), 300, 190, 330); put(big("halo"), 300, 190, 230, 0, { op: 0.6 }); ring(any("bead"), 300, 190, 165, 9, 26, -100, 100);
+      const strand = any("segment") || any("bead"), tip = any("bead");
+      for (let k = -2; k <= 2; k++) { let y = 300 + Math.abs(k) * 14; for (let i = 0; i < 7 - Math.abs(k); i++) { const len = 46 - i * 4; put(strand, 300 + k * 52 + Math.sin(i * 0.9 + k) * 10, y, len, k * 5, { pair: false }); y += len * 0.8; } put(tip, 300 + k * 52, y + 6, 22, 0, { pair: false }); }
+      put(big("lamp"), 300, 200, 140); put(any("hook"), 148, 262, 60, -30);
+    } else if (plan === "wheel") {   // THE WHEEL: all rim and spokes, no front
+      put(big("halo"), 300, 300, 300); ring(big("blade"), 300, 300, 205, 10, 130); ring(any("blade"), 300, 300, 150, 10, 70, 18, 378, 30);
+      ring(any("bead"), 300, 300, 118, 14, 24); put(big("lamp"), 300, 300, 130);
+    } else if (plan === "sickle") {  // THE SICKLE: two great hooked blades thrown forward, a lean body behind
+      put(big("buttress"), 178, 196, 330, -18); put(big("blade"), 214, 330, 130, -70); put(big("blade", 1), 232, 420, 96, -95);
+      spineDown(210, 500, 60, 24, false); put(big("lamp"), 300, 160, 104); put(any("spire"), 300, 86, 110); put(any("spire"), 300, 540, 70, 0, { flip: true });
+    } else if (plan === "drape") {   // THE DRAPE: wide wings with ribs hanging from them like cloth
+      put(big("buttress"), 158, 250, 340, 12); const rib = big("rib") || any("blade");
+      for (let i = 0; i < 4; i++) put(rib, 250 - i * 52, 380 + i * 8 - i * i * 6, 170 - i * 22, -6 - i * 7);
+      put(big("halo"), 300, 150, 150, 0, { op: 0.7 }); spineDown(220, 470, 52, 30, false); put(big("lamp"), 300, 150, 110);
+    } else {                         // THE CROSSWING: four wings in a cross on a short body
+      put(big("buttress"), 176, 188, 300, -32); put(big("buttress", 1), 186, 418, 260, 32, { flip: true });
+      put(any("blade"), 120, 300, 110, -90); spineDown(170, 470, 58, 34, false); put(big("lamp"), 300, 130, 104); put(big("bead"), 300, 300, 64); put(any("spire"), 300, 520, 76, 0, { flip: true });
+    }
+    const body = out.join("").replace(/stroke="#[0-9a-fA-F]{3,8}"/g, 'stroke="#FF4D5E"').replace(/fill="#[0-9a-fA-F]{3,8}"/g, 'fill="#161618"');
+    art.src = window.ForgeKit.svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600">${defs.size ? `<defs>${[...defs.values()].join("")}</defs>` : ""}${body}</svg>`);
+    art.img.src = art.src;
+  } catch (e) { console.warn("ancient art", lin, e); }
+  return art;
+}
 // a creature's own drawing, small (for the log, to read a tower's carvings against). From its strokes; none for the few species kept only as ribbons.
 const thumbs = {};
 function thumb(rawIdx, w, h, upright) {
@@ -524,6 +614,7 @@ function stepPulses() {
     const r = pulseR(pl); if (r <= pl.last) continue;
     // everything the wavefront crossed since the last step: touched now (cloaked or not; sound finds what light does not)
     for (const f of sim.fish) { if (f.dead || f.hidden) continue; const d = Math.hypot(f.x - pl.x, f.y - pl.y); if (d >= pl.last - 2 && d < r) G.pinged.set(f, G.t); }
+    if (G.maw) { const d = Math.hypot(G.maw.f.x - pl.x, G.maw.f.y - pl.y); if (d >= pl.last - 2 && d < r + T.ancientLen * 0.3) G.maw.seenT = G.t; }
     pl.last = r;
   }
   G.pulses = G.pulses.filter((pl) => pulseLit(pl) > 0);
@@ -573,7 +664,7 @@ function hint() {
     G.tiles.some((t) => t && t.tower && t.tower.seen && !t.tower.sealed) && !G.opened.tower ? "A TOWER'S CARVINGS ARE READABLE · TAP THE TOWER" :
     G.energy <= 0 ? "OUT OF ENERGY · END THE DAY FROM THE LOG" : "";
 }
-const SHEETS = ["logSheet", "diveSheet", "draftSheet", "towerSheet"];
+const SHEETS = ["logSheet", "diveSheet", "draftSheet", "towerSheet", "outpostSheet"];
 document.querySelectorAll(".tool").forEach((b) => b.addEventListener("click", () => {
   if (!G || G.over) return;
   const t = b.dataset.tool;
@@ -599,9 +690,11 @@ ov.addEventListener("pointerdown", (e) => {
     if (!t) { say("PROBES STAND ON A TILE OF THE MAZE"); return; }
     if (G.energy < T.probeCost) { say("NOT ENOUGH ENERGY"); return; }
     const [x, y] = centre(t);
-    G.energy -= T.probeCost;
-    const at = G.probes.findIndex((q) => q.x === x && q.y === y); if (at >= 0) G.probes.splice(at, 1);   // one probe a tile: a new one replaces it
-    if (G.probes.length >= G.slots) { const old = G.probes.shift(); say("PROBE " + old.type.toUpperCase() + " RECALLED"); }
+    const at = G.probes.findIndex((q) => q.x === x && q.y === y);
+    if (at >= 0 && G.probes[at].fixed) { say("THE MAST ALREADY LISTENS HERE"); setMode(null); return; }
+    G.energy -= T.probeCost; if (at >= 0) G.probes.splice(at, 1);   // one probe a tile: a new one replaces it
+    const mine = G.probes.filter((q) => !q.fixed);
+    if (mine.length >= G.slots) { G.probes.splice(G.probes.indexOf(mine[0]), 1); say("PROBE " + mine[0].type.toUpperCase() + " RECALLED"); }
     G.probes.push({ type: G.mode, x, y, r: T.probeR, t: G.t, nextPing: G.t + 0.2 });
     say(G.mode.toUpperCase() + " PROBE ON " + cellName(c, r));
     setMode(null); return;
@@ -619,6 +712,7 @@ ov.addEventListener("pointerdown", (e) => {
   // no tool in hand: the maze itself. An empty cell beside a door takes a seed; a tower that has been heard can be read.
   if (!p) return;
   if (t && t.tower && t.tower.seen) { openTower(t); return; }
+  if (t && t === G.home) { openOutpost(); return; }
   const fr = !t && frontier().find((f) => f.c === c && f.r === r);
   if (fr) openDraft(fr);
 });
@@ -641,7 +735,7 @@ function openDraft(fr) {
   s.innerHTML = `<h2>PLANT A SEED · ${cellName(fr.c, fr.r)}</h2><div class="sub">YOU SEE ITS HABITAT AND ITS DOORS, NOT WHO LIVES THERE · ${G.energy} ENERGY</div>` +
     offers.map((o, k) => { const known = Object.keys(guide.biomes[o.biome] || {}).map((key) => { const i = keyIdx(key); return i >= 0 ? nameOf(i) : null; }).filter(Boolean), cost = G.freeSeed ? 0 : o.cost;
       return `<button class="seed" data-k="${k}" ${G.energy < cost ? "disabled" : ""}>${doorGlyph(o.doors)}<span><b>${BIOMES[o.biome].name}</b><i>${o.biome === "spire" ? "A TOWER STANDS HERE · " : ""}${known.length ? "SEEN HERE BEFORE: " + known.slice(0, 4).join(", ").toUpperCase() : "RESIDENTS UNKNOWN"}</i></span><em>${cost}<small> EN</small></em></button>`; }).join("") +
-    `<p class="note">Amber gaps are doors. Each new door a seed opens costs 1 energy more. A new tile may carry an omen: you will not know until a probe has heard it.</p><button class="act plain" id="draftClose">NOT NOW</button>`;
+    `<p class="note">Amber gaps are doors. Each new door a seed opens costs 1 energy more. A new tile may carry an omen, and a tower always does: you will not know which until a probe has heard it.</p><button class="act plain" id="draftClose">NOT NOW</button>`;
   s.hidden = false;
   s.querySelectorAll(".seed").forEach((b) => b.addEventListener("click", () => plant(fr.c, fr.r, +b.dataset.k)));
   $("draftClose").addEventListener("click", () => { s.hidden = true; });
@@ -653,6 +747,7 @@ function openTower(t) {
   s.innerHTML = `<h2>TOWER · ${cellName(t.c, t.r)}</h2><div class="sub">${tw.sealed ? "SEALED" : tw.cracked ? "CRACKED OPEN · WHAT IT HELD IS LOOSE" : "A RELIQUARY · SOMETHING IS SEALED INSIDE"}</div>
     <div class="tower-fig"><img alt="The tower's elevation" src="${tw.img.src}"></div>
     <p class="note">Its ornament is carved from the parts of the lineage it holds, and its silhouette belongs to that lineage too. Compare the carvings with the creatures in your log: a creature's order is its lineage.</p>
+    ${has("archive") && guide.ancients[tw.lin].sealed > (tw.sealed ? 1 : 0) ? `<p class="note ok">CARVING ARCHIVE · THIS SILHOUETTE HAS HELD THE ${tw.lin.toUpperCase()} BEFORE.</p>` : ""}
     ${tw.sealed ? "" : `<button class="act go" id="towerSeal">SEAL THIS TOWER · ${T.claimCost} EN</button>`}<button class="act plain" id="towerClose">CLOSE</button>`;
   s.hidden = false;
   const b = $("towerSeal"); if (b) b.addEventListener("click", () => { s.hidden = true; openDial(t); });
@@ -705,19 +800,22 @@ function renderLog() {
   const row = (a, meta, val, cls) => `<div class="row"><div><div class="nm">${a}</div>${meta ? `<div class="meta">${meta}</div>` : ""}</div><div class="val ${cls || ""}">${val}</div></div>`;
   s.innerHTML = `<h2>FIELD LOG</h2><div class="sub">DAY ${String(G.day).padStart(2, "0")} · ${placed.length} OF ${T.cols * T.rows} TILES · ${G.sealed} OF 3 TOWERS SEALED</div>
   <div class="sec"><span>OMENS HEARD</span><span>${omens.length}</span></div>
-  ${omens.length ? omens.map((t) => { const k = guide.ancients[t.omen.lin].omens[t.omen.name]; return row(t.omen.name, cellName(t.c, t.r) + " · " + BIOMES[t.biome].name, k ? LINEAGES[t.omen.lin].name : "UNKNOWN SIGN", k ? "bad" : "unsure"); }).join("") : `<p class="note">A new tile may carry an omen. A probe on the tile hears it. From the third omen on, each one may wake what a tower holds, whether you heard it or not.</p>`}
+  ${omens.length ? omens.map((t) => { const k = guide.ancients[t.omen.lin].omens[t.omen.name]; return row(t.omen.name, cellName(t.c, t.r) + " · " + BIOMES[t.biome].name, k ? LINEAGES[t.omen.lin].name : "UNKNOWN SIGN", k ? "bad" : "unsure"); }).join("") : `<p class="note">A new tile may carry an omen, and a tower always does. A probe on the tile hears it. From the third omen on, each one may wake what a tower holds, whether you heard it or not. Sealing a tower quiets its lineage's omens.</p>`}
   <div class="sec"><span>TOWERS</span><span>${towers.length} OF 3 FOUND</span></div>
   ${towers.length ? towers.map((t) => `<div class="row"><div><div class="nm">TOWER ${cellName(t.c, t.r)}</div><div class="meta">${t.tower.sealed ? "SEALED · " + LINEAGES[t.tower.lin].name : t.tower.cracked ? "CRACKED OPEN" : t.tower.seen ? "CARVINGS READABLE" : "NOT YET HEARD · PUT A PROBE ON IT"}</div></div><div class="val">${t.tower.seen ? `<button class="chip" data-tower="${t.c},${t.r}">READ</button>` : ""}</div></div>`).join("") : `<p class="note">Three towers stand somewhere in today's maze. Spire Field seeds grow them.</p>`}
   <button class="act go" id="openDial" ${towers.some((t) => !t.tower.sealed) ? "" : "disabled"}>${towers.some((t) => !t.tower.sealed) ? "OPEN THE SEAL DIAL" : "FIND A TOWER FIRST"}</button>
   <div class="sec"><span>CODEX · THE SIX ANCIENTS</span><span>KEPT BETWEEN DAYS</span></div>
   ${LINS.map((L) => { const a = guide.ancients[L], nots = Object.keys(a.not).map((k) => FIXES[k]);
+    const pic = a.named && ancientArt(L).src ? `<img class="anc" alt="" src="${ancientArt(L).src}">` : `<span class="anc"></span>`;
+    return `<div class="row"><div class="sp">${pic}<div><div class="nm">${L.toUpperCase() + (a.named ? " · " + LINEAGES[L].name : "")}</div><div class="meta">${(Object.keys(a.omens).length ? "SIGNS: " + Object.keys(a.omens).join(", ") : "SIGNS UNKNOWN") + (a.woke ? " · WOKE ×" + a.woke : "")}</div></div></div><div class="val ${a.seal ? "ok" : "unsure"}">${a.seal ? FIXES[a.seal] : nots.length ? "NOT " + nots.join(", NOT ") : "SEAL UNKNOWN"}</div></div>`;
     return row(L.toUpperCase() + (a.named ? " · " + LINEAGES[L].name : ""), (Object.keys(a.omens).length ? "SIGNS: " + Object.keys(a.omens).join(", ") : "SIGNS UNKNOWN") + (a.woke ? " · WOKE ×" + a.woke : ""),
       a.seal ? FIXES[a.seal] : nots.length ? "NOT " + nots.join(", NOT ") : "SEAL UNKNOWN", a.seal ? "ok" : "unsure"); }).join("")}
   <div class="sec"><span>SPECIES</span><span>ORDER · SAMPLE</span></div>
   ${tagged.length ? tagged.map((i) => { const r = raw(i), th = thumb(ES.SPECIES.indexOf(r), 60, 22); return `<div class="row"><div class="sp">${th ? `<img alt="" src="${th}">` : `<span class="noimg"></span>`}<div><div class="nm">${nameOf(i)}</div><div class="meta">${(r.order || "").toUpperCase()} · ${r.family || ""}</div></div></div><div class="val"><span class="${G.sampled.has(i) ? "ok" : "unsure"}">${G.sampled.has(i) ? "TAKEN" : "NONE"}</span></div></div>`; }).join("") : `<p class="note">Nothing tagged yet. Tag a census dot or a creature a pulse lit.</p>`}
   <div class="sec"><span>WHO EATS WHOM</span><span>SEEN</span></div>
   ${meals.length || known.length ? meals.map((m) => { const conf = m.n >= 2 || m.by.has("dive"); return row(nameOf(m.a) + " → " + nameOf(m.b), [...m.by].join(" · "), (conf ? "CONFIRMED" : "UNSURE") + " ×" + m.n, conf ? "ok" : "unsure"); }).join("") + known.map(([a, b]) => row(nameOf(a) + " → " + nameOf(b), "FROM THE CODEX", "KNOWN", "ok")).join("") : `<p class="note">A sonar probe witnesses meals inside its ring. Seen twice, or felt in a dive, a link is confirmed.</p>`}
-  <button class="act plain" id="endDay">END THE DAY · RETURN TO THE OUTPOST</button>`;
+  <button class="act plain" id="openOutpost">THE OUTPOST · ${guide.bank} SMP BANKED</button><button class="act plain" id="endDay">END THE DAY · RETURN TO THE OUTPOST</button>`;
+  $("openOutpost").addEventListener("click", openOutpost);
   const od = $("openDial"); if (od) od.addEventListener("click", () => openDial());
   s.querySelectorAll("[data-tower]").forEach((b) => b.addEventListener("click", () => { const [c, r] = b.dataset.tower.split(",").map(Number); openTower(tileAt(c, r)); }));
   $("endDay").addEventListener("click", () => endDay("dusk"));
@@ -906,40 +1004,41 @@ function dialShake(k) {
 function wake() {
   const count = {}; for (const o of G.omens) if (!sealedLin(o.lin)) count[o.lin] = (count[o.lin] || 0) + 1;
   const top = Math.max(0, ...Object.values(count)), lin = pick(Object.keys(count).filter((L) => count[L] === top)); if (!lin) return;
-  const def = LINEAGES[lin], f = EcologySim.add(sim, def.body); if (!f) return;
+  const def = LINEAGES[lin], f = { x: 0, y: 0, z: 0.6 };   // it is not one of the tank's creatures: nothing in there can eat it or crowd it
   const home = G.tiles.find((t) => t && t.tower && t.tower.lin === lin), W = sim.bounds.w, H = sim.bounds.h;
   if (home) { [f.x, f.y] = centre(home); home.tower.cracked = true; }
   else { const side = Math.floor(Math.random() * 4); f.x = side === 0 ? -60 : side === 1 ? W + 60 : Math.random() * W; f.y = side === 2 ? -60 : side === 3 ? H + 60 : Math.random() * H; }
-  f.scale = 4.5 / Math.max(0.5, SP()[f.sp].swim.len / 2.2); f.z = 0.6; f.fade = 1;
-  G.maw = { f, lin, def, eaten: 0, leaving: false, ang: Math.random() * 6.28, think: 0, tx: W / 2, ty: H / 2, drainT: 0 }; G.woke = lin;
+  ancientArt(lin);
+  G.maw = { f, lin, def, x: f.x, y: f.y, t0: G.t, eaten: 0, leaving: false, ang: Math.random() * 6.28, think: 0, tx: W / 2, ty: H / 2, drainT: 0 }; G.woke = lin;
   guide.ancients[lin].woke++; saveGuide();
   say(home ? "THE TOWER AT " + cellName(home.c, home.r) + " HAS CRACKED · SOMETHING IS OUT" : "SOMETHING HAS WOKEN IN THE UNMAPPED DARK");
 }
 function stepMaw(dt) {
   const M = G.maw; if (!M) return;
   const f = M.f, def = M.def, W = sim.bounds.w, H = sim.bounds.h;
-  if (f.dead || !sim.fish.includes(f)) { G.maw = null; return; }
   const out = centre(G.home);
   if ((M.think -= dt) <= 0) {   // where it is going, looked at again twice a second
     M.think = 0.5; [M.tx, M.ty] = out;
     const home = G.tiles.find((t) => t && t.tower && t.tower.lin === M.lin);
     if (M.leaving) { if (home) [M.tx, M.ty] = centre(home); else { M.tx = f.x < W / 2 ? -300 : W + 300; M.ty = f.y; } }
+    else if (G.t - M.t0 > T.rampage) { if (!M.raging) { M.raging = true; say("IT HAS TURNED TOWARD THE OUTPOST"); } }
     else if (def.target === "probes" && G.probes.length) { let bd = 1e9; for (const p of G.probes) { const d = Math.hypot(p.x - f.x, p.y - f.y); if (d < bd) { bd = d; M.tx = p.x; M.ty = p.y; } } }
     else if (def.target === "dense") { let best = null, bn = 3; for (const t of G.tiles) if (t) { const [x, y] = centre(t); let n = 0; for (const o of sim.fish) if (!o.dead && !o.guest && Math.abs(o.x - x) < T.cell / 2 && Math.abs(o.y - y) < T.cell / 2) n++; if (n > bn) { bn = n; best = t; } } if (best) [M.tx, M.ty] = centre(best); }
   }
   const want = Math.atan2(M.ty - f.y, M.tx - f.x) + Math.sin(G.t * 0.7) * 0.3, da = Math.atan2(Math.sin(want - M.ang), Math.cos(want - M.ang));
   M.ang += Math.max(-1.4 * dt, Math.min(1.4 * dt, da));
   const v = def.speed * (M.leaving ? 2 : 1);
-  f.vx = Math.cos(M.ang) * v; f.vy = Math.sin(M.ang) * v; f.ang = M.ang; f.x += f.vx * dt; f.y += f.vy * dt; f.z += (0.6 - f.z) * dt;
-  const reach = Math.max(90, EcologySim.bodyLen(sim, f) * 0.3);
-  if (M.leaving) { if (Math.hypot(M.tx - f.x, M.ty - f.y) < 60 || f.x < -200 || f.x > W + 200) { EcologySim.kill(sim, f); G.maw = null; say(def.name + " IS GONE"); } return; }
-  if (def.eats) for (const o of sim.fish) { if (o === f || o.dead || o.guest || o.caught) continue; if (Math.hypot(o.x - f.x, o.y - f.y) < reach) { EcologySim.kill(sim, o); M.eaten++; G.health -= 0.15; } }
-  const hit = G.probes.findIndex((p) => Math.hypot(p.x - f.x, p.y - f.y) < reach * 0.8);
+  f.vx = Math.cos(M.ang) * v; f.vy = Math.sin(M.ang) * v; f.ang = M.ang; M.x += f.vx * dt; M.y += f.vy * dt; f.x = M.x; f.y = M.y; f.z = 0.6;   // its place is kept here: the hidden body in the tank only carries it
+  const reach = T.ancientLen * 0.3;
+  if (M.leaving) { if (Math.hypot(M.tx - f.x, M.ty - f.y) < 60 || f.x < -200 || f.x > W + 200) { G.maw = null; say(def.name + " IS GONE"); } return; }
+  if (def.eats) for (const o of sim.fish) { if (o.dead || o.guest || o.caught) continue; if (Math.hypot(o.x - f.x, o.y - f.y) < reach) { EcologySim.kill(sim, o); M.eaten++; G.health -= 0.15; } }
+  const hit = G.probes.findIndex((p) => !p.fixed && Math.hypot(p.x - f.x, p.y - f.y) < reach * 0.8);
   if (hit >= 0) { const p = G.probes.splice(hit, 1)[0]; G.health -= 4; say("PROBE LOST · IT CRUSHED YOUR " + p.type.toUpperCase()); }
   if (def.drain && (M.drainT += dt) >= def.drain) { M.drainT = 0; if (G.energy > 0) { G.energy--; say("YOUR ENERGY IS DRAINING · SOMETHING FEEDS ON IT"); } }
-  if (Math.hypot(out[0] - f.x, out[1] - f.y) < 140) G.health -= 6 * dt;   // at the outpost: it is taking it apart
+  if (Math.hypot(out[0] - f.x, out[1] - f.y) < 140) { G.health -= T.atOutpost * (has("ward") ? 0.5 : 1) * dt; if (!M.atHome) { M.atHome = true; say("IT IS AT THE OUTPOST" + (has("ward") ? " · THE WARD RING HOLDS IT OFF" : "")); } }   // at the outpost: it is taking it apart
 }
-const mawSeen = () => G.maw && (G.pinged.has(G.maw.f) || inProbe(G.maw.f.x, G.maw.f.y, "census"));
+const mawLit = () => (G.maw && G.maw.seenT != null ? Math.max(0, 1 - (G.t - G.maw.seenT) / T.pingFade) : 0);
+const mawSeen = () => G.maw && (mawLit() > 0 || inProbe(G.maw.f.x, G.maw.f.y, "census"));
 
 /* ---------- the end of a day ---------- */
 function collapse() { endDay("lost"); }
@@ -952,12 +1051,14 @@ function endDay(kind) {
   if (woke) { A.named = true; for (const o of G.omens) if (o.lin === woke && o.seen) A.omens[o.name] = 1; }
   if (kind === "quiet") guide.quiet++;
   guide.best = Math.max(guide.best, G.sealed); saveGuide();
-  const placed = G.tiles.filter(Boolean).length, e = $("end");
+  const banked = (kind === "lost" ? Math.floor(G.samples / 2) : G.samples) + 2 * G.sealed; guide.bank += banked; saveGuide();
+  const placed = G.tiles.filter(Boolean).length, e = $("end"), art = woke ? ancientArt(woke) : null;
   const head = kind === "quiet" ? ["ALL THREE TOWERS SEALED · DAY " + G.day, "THE MAZE IS QUIET", ""] : kind === "lost" ? ["THE OUTPOST FELL · DAY " + G.day, woke ? LINEAGES[woke].name : "THE MAZE TOOK IT", "red"] : ["DUSK · DAY " + G.day, "BACK AT THE OUTPOST", ""];
   e.innerHTML = `<div class="sub">${head[0]}</div><h1 class="${head[2]}">${head[1]}</h1>
+    ${art && art.src ? `<div class="anc-fig"><img alt="${LINEAGES[woke].name}, assembled from the parts of its lineage" src="${art.src}"></div>` : ""}
     <p>${woke ? `What woke was <b style="color:var(--t8-ink)">${LINEAGES[woke].name}</b>, of the ${woke}. ${A.seal ? "Its seal is the " + FIXES[A.seal].toLowerCase() + "." : "You do not yet know the seal that holds it."} ${G.maw ? "It ate " + G.maw.eaten + " creatures." : ""}` : G.omens.length >= T.wakeFrom ? "The omens piled up, and nothing woke. Today." : "Nothing woke."}</p>
     <div class="stats"><div>${placed}<small>TILES GROWN</small></div><div>${G.sealed}<small>TOWERS SEALED</small></div><div>${omensSeen()}/${G.omens.length}<small>OMENS HEARD</small></div></div>
-    <p>The maze resets at dawn. The codex keeps the species, the feeding links, where each kind lives, and what you learned of the ancients.</p>
+    <p>The maze resets at dawn. The codex keeps the species, the feeding links, where each kind lives, and what you learned of the ancients. ${banked} ${banked === 1 ? "sample" : "samples"} banked at the outpost: ${guide.bank} to build with.</p>
     <button class="big" id="again">NEXT DAY</button>`;
   e.hidden = false; $("again").addEventListener("click", () => { e.hidden = true; showTitle(); });
 }
@@ -1132,6 +1233,11 @@ function drawOverlay(time) {
   // the Maw: a census ring shows it as a red mass; unseen, a red bearing on the screen's edge, pulsing
   if (G.maw) {
     const f = G.maw.f, sc = project(f.x, f.y, (f.z || 0.5) * depth());
+    const lit = mawLit(), art = ancientArt(G.maw.lin), rr = lit > 0 && ringAt(f.x, f.y, T.ancientLen / 2);
+    if (sc && rr && art.img.complete && art.img.naturalWidth) { ctx.save();
+      // only the part of it inside a sonar's ring: sound does not carry past it
+      ctx.beginPath(); for (const p of G.probes) if (p.type === "sonar") { const q = ringPts(p.x, p.y, p.r, depth() * 0.45); if (q) { q.forEach((v, i) => (i ? ctx.lineTo(v[0], v[1]) : ctx.moveTo(v[0], v[1]))); ctx.closePath(); } } ctx.clip();
+      ctx.translate(sc[0], sc[1]); ctx.rotate(G.maw.ang + Math.PI / 2); ctx.globalAlpha = Math.min(1, lit * 1.6); ctx.drawImage(art.img, -rr[2], -rr[2], rr[2] * 2, rr[2] * 2); ctx.restore(); }
     if (sc && inProbe(f.x, f.y, "census")) { ctx.fillStyle = COL.red; ctx.globalAlpha = 0.85; ctx.beginPath(); ctx.arc(sc[0], sc[1], 9, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
     if (sc && !mawSeen()) {
       const cx0 = cssW / 2, cy0 = cssH / 2, a = Math.atan2(sc[1] - cy0, sc[0] - cx0), mx = cssW / 2 - 22, my = cssH / 2 - 120;
@@ -1196,7 +1302,7 @@ function frame(now) {
 
 /* ---------- start ---------- */
 function showTitle() {
-  $("unlockList").innerHTML = UNLOCKS.map((u) => `<div class="${u.need(guide) ? "ok" : "unsure"}">${u.need(guide) ? "▣" : "□"} ${u.says} <span>· ${u.at}</span></div>`).join("");
+  $("unlockList").innerHTML = outpostHTML(); wireOutpost($("unlockList"), showTitle);
   const sealsKnown = LINS.filter((L) => guide.ancients[L].seal).length;
   $("guideStats").innerHTML = `<div>${guide.days}<small>DAYS</small></div><div>${Object.keys(guide.species).length}<small>SPECIES</small></div><div>${sealsKnown}/6<small>SEALS KNOWN</small></div><div>${guide.quiet}<small>QUIET DAYS</small></div>`;
   $("title").hidden = false;
@@ -1215,7 +1321,7 @@ function warmCores() {
 }
 $("loading").textContent = "SHAPING THE CREATURES";
 setTimeout(() => { warmCores(); $("loading").textContent = "READING THE KIT"; loadKit(() => { $("loading").hidden = true; showTitle(); requestAnimationFrame(frame); }); }, 30);
-window.__fp = { cam, PERF, openDial, turnTo, lockDial, get DIAL() { return DIAL; }, get R2() { return R2; }, get G() { return G; }, get sim() { return sim; }, get KIT() { return KIT; }, T, LINEAGES, guide,
+window.__fp = { cam, PERF, MODULES, buildModule, openOutpost, ancientArt, wake, addOmen, endDay, newDay, LINS, openDial, turnTo, lockDial, get DIAL() { return DIAL; }, get R2() { return R2; }, get G() { return G; }, get sim() { return sim; }, get KIT() { return KIT; }, T, LINEAGES, guide,
   zd: () => depth() * 0.45, tag, startDive, fileClaim, plant, frontier, offersFor, wake, endDay, addOmen, renderLog, openTower, openDraft, project, centre,
   advance(sec) { for (let i = 0; i < sec * 30 && G && !G.over; i++) step(1 / 30); } };   // for tests: run the game without drawing
 })();
