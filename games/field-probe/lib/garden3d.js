@@ -131,7 +131,7 @@
     const sk = StyleRecipes.rgb(S.style.palette.sky[1]); gl.clearColor(sk[0], sk[1], sk[2], 1); gl.clear(gl.COLOR_BUFFER_BIT);
     const list = listFor(c, st);
     if (list.length) MachineGL.draw(S.MG, { vp: c.vp, eye: c.eye, shift: c.shift, shiftX: c.shiftX, list, look: 'lit', fog, style: S.style, frame, lamp: [(st.ys * 0.82 - st.yc * 0.57) * 0.62, (st.yc * 0.82 + st.ys * 0.57) * 0.62, -0.78] });
-    const P = S.push; P.fill(0); if (st.push) { P[0] = st.push[0]; P[1] = st.push[1]; P[2] = st.push[2]; P[3] = st.push[3]; }
+    const P = S.push; P.fill(0); if (st.push) { const L = Array.isArray(st.push[0]) ? st.push : [st.push]; for (let q = 0; q < Math.min(4, L.length); q++) for (let w = 0; w < 4; w++) P[q * 4 + w] = L[q][w]; }
     FloraGPU.draw(S.GF, { vp: c.vp, eye: c.eye, time: st.time, grow: st.time - S.t0, fz: S.fz, view: [st.ys, st.yc], inPlace: true, fill: true, alpha: 0.9, shift: c.shift, shiftX: c.shiftX, bias: 0.85, fog, gust: 1.6, gustDir: [Math.cos(st.time * 0.05), Math.sin(st.time * 0.05)], push: P,
       style: S.style, frame, tint: 0.5, caustics: 0, floor: true, cx: st.ccx, cy: st.ccy, span: d * 12 });
     if (S.FX && st.nShadows) FieldFX.shadows(S.FX, { vp: c.vp, shift: c.shift, shiftX: c.shiftX, list: st.shadows, n: st.nShadows });
@@ -164,6 +164,7 @@
     } catch (e) { console.warn('3D drone unavailable', e); D.ok = false; }
     return D.ok;
   }
+  function setDroneKind(kind, seed) { if (!D.ok || !D.make) return false; try { const old = D.rig; D.scene.remove(old.root); old.dispose(); D.rig = D.make(seed, kind); D.rig.assemble(+1); return true; } catch (e) { console.warn('drone kind', e); return false; } }
   function resize3(w, h) { if (D.ok) D.renderer.setSize(Math.max(2, w), Math.max(2, h), false); }
   // the drone's matrix: the model's y is up (tank -z), its z the way it heads. s: tank units a metre
   function place(rig, x, y, z, ang, s) {
@@ -187,5 +188,5 @@
   }
   function clearProbes() { for (const q of D.probes.values()) if (q.rig) q.rig.dispose(); D.probes.clear(); }
 
-  window.Garden3D = { init, setKit, setDay, under, after, initDrone, drawDrone, resize3, clearProbes, get ok() { return S.ok; }, get droneOk() { return D.ok; }, get fz() { return S.fz; }, S, D, coverAt, bias, hash2 };
+  window.Garden3D = { init, setKit, setDay, under, after, initDrone, setDroneKind, drawDrone, resize3, clearProbes, get ok() { return S.ok; }, get droneOk() { return D.ok; }, get fz() { return S.fz; }, S, D, coverAt, bias, hash2 };
 })();
