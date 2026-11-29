@@ -23,7 +23,6 @@ html, body { margin: 0; height: 100%; background: var(--t8-ground); color: var(-
 canvas { position: fixed; left: 0; top: 0; width: 100%; height: 100%; display: block; }
 #gl { z-index: 0; }
 #ov { z-index: 3; touch-action: none; }   /* the fog and the HUD lines, over the tank and the echo */
-#echo { z-index: 1; pointer-events: none; mix-blend-mode: screen; }   /* black adds nothing; the glow adds itself over the tank */   /* what a sonar pulse touched, in the energy look */
 [hidden] { display: none !important; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 button:focus-visible { outline: 1px solid var(--t8-accent); outline-offset: 2px; }
@@ -131,7 +130,6 @@ button:focus-visible { outline: 1px solid var(--t8-accent); outline-offset: 2px;
 <div id="loading">LOADING THE TANK</div>
 <canvas id="gl"></canvas>
 <canvas id="ov"></canvas>
-<canvas id="echo"></canvas>
 
 <header id="top">
   <div class="time"><small id="dayLbl">DAY 01</small><span id="clock">00:00</span></div>
@@ -228,18 +226,21 @@ const glC = $("gl"), ov = $("ov"), ctx = ov.getContext("2d");
 let R = null, cssW = 0, cssH = 0, dpr = 1;
 try { R = EcologyRender.create(glC, ES); } catch (e) { console.warn("WebGL2 unavailable", e); }
 // the echo: a second renderer that draws only what a sonar pulse has touched, every species wearing the energy look on solid cores
-const echoC = $("echo"); let R2 = null;
+let R2 = null;
 const ECHO_CORE = { light: true, grid: 96 };   // a coarser height field than Specimen's: the energy look is a glow, and this builds several times faster   // one object, kept: the cores are built once for these options
 try {
-  R2 = EcologyRender.create(echoC, ES);
-  const look = EcologyRender.preset("energy", { trail: 0.45, trailLength: 0.25 });
+  // the same canvas, so the same GL context (getContext gives back the one the tank made): its own species, wearing the look, drawn
+  // straight over the tank's finished frame with drawInto (additive, as the energy material blends). No second full-screen layer to composite.
+  R2 = R ? EcologyRender.create(glC, ES) : null;
+  const look = EcologyRender.preset("energy", { trail: 0, trailLength: 0 });
   ES.SPECIES.forEach((_, i) => EcologyRender.setLook(R2, i, look));
 } catch (e) { console.warn("echo layer unavailable", e); R2 = null; }
 function resize() {
-  dpr = Math.min(2, window.devicePixelRatio || 1); cssW = innerWidth; cssH = innerHeight;
+  // a phone at 3x drew nine times the pixels of 1x on every pass (glow, trails, composite): the tank is capped at 1.5x, the fog and hairlines at 1.25x
+  dpr = Math.min(1.5, window.devicePixelRatio || 1); cssW = innerWidth; cssH = innerHeight;
   if (R) EcologyRender.resize(R, Math.round(cssW * dpr), Math.round(cssH * dpr));
-  if (R2) EcologyRender.resize(R2, Math.round(cssW * dpr), Math.round(cssH * dpr));
-  ov.width = Math.round(cssW * dpr); ov.height = Math.round(cssH * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const odpr = Math.min(1.25, window.devicePixelRatio || 1);
+  ov.width = Math.round(cssW * odpr); ov.height = Math.round(cssH * odpr); ctx.setTransform(odpr, 0, 0, odpr, 0, 0);
 }
 addEventListener("resize", resize); resize();
 
@@ -367,7 +368,7 @@ function stepPulses() {
     pl.last = r;
   }
   G.pulses = G.pulses.filter((pl) => pulseLit(pl) > 0);
-  for (const [f, t] of G.pinged) if (f.dead || G.t - t > T.pingFade || !sim.fish.includes(f)) G.pinged.delete(f);
+  if (G.pinged.size) { const alive = new Set(sim.fish); for (const [f, t] of G.pinged) if (f.dead || G.t - t > T.pingFade || !alive.has(f)) G.pinged.delete(f); }
 }
 // the creatures a pulse touched, for the echo renderer: each a view of the real one (it reads its body and spine through it) with its own fade
 const echoProxy = new WeakMap();
@@ -382,7 +383,15 @@ function echoSim() {
   }
   return { fish: list, cfg: sim.cfg, speciesRT: sim.speciesRT, carcasses: [], _bodyLen: (f) => sim._bodyLen(f) };
 }
-const ECHO_RENDER = { cores: 1, core: ECHO_CORE, coreWorker: false, glow: 1.6, shimmer: 0.25, snow: false, carcasses: false, waterAlpha: 1, lineAlpha: 0.7, lit: 0.95 };   // opaque black under a screen blend; lit evenly, whatever the depth
+const ECHO_RENDER = { cores: 1, core: ECHO_CORE, coreWorker: false, shimmer: 0.3, lit: 0.95 };   // lit evenly, whatever the depth
+// the echoes over the tank's finished frame, in the same context, with the tank's camera
+function drawEcho(esim, time, opt) {
+  const gl = R.gl, c = EcologyRender.camera(R, opt);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, glC.width, glC.height);
+  gl.clearDepth(1); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
+  EcologyRender.drawInto(R2, { sim: esim, time, vp: c.vp, eye: c.eye, refDist: c.refDist, px: c.px, dpr, render: ECHO_RENDER, alpha: 0.9 });
+  gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(true);
+}
 
 /* ---------- tools ---------- */
 const ui = { logOpen: false, claimSp: null, claimKind: null };
@@ -848,17 +857,27 @@ function drawOverlay(time) {
 
 /* ---------- frame ---------- */
 let last = performance.now();
+let hudT = 1;
+const PERF = { step: 0, base: 0, echo: 0, ov: 0, hud: 0, n: 0 };
+const pt = () => performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  let t0 = pt();
   if (G && !G.over && !document.hidden) step(dt);
+  PERF.step += pt() - t0; PERF.n++;
   if (sim) {
     const camera = { tilt: cam.tilt, yaw: 0, zoom: cam.zoom, panX: cam.panX, panY: cam.panY };
     const opt = { sim, time: now / 1000, worldW: sim.bounds.w, worldH: sim.bounds.h, dpr, camera, render: { carcasses: true, glow: 1.2, snow: true, waterAlpha: 1 } };
+    t0 = pt();
     if (R) { EcologyRender.frame(R, opt); lastVP = EcologyRender.camera(R, opt).vp; }
-    if (R2) EcologyRender.frame(R2, Object.assign({}, opt, { sim: G && !G.over ? echoSim() : { fish: [], cfg: sim.cfg, speciesRT: sim.speciesRT, carcasses: [], _bodyLen: (f) => sim._bodyLen(f) }, render: ECHO_RENDER }));
+    PERF.base += pt() - t0; t0 = pt();
+    if (R2 && G && !G.over && G.pinged.size) drawEcho(echoSim(), now / 1000, opt);
+    PERF.echo += pt() - t0; t0 = pt();
     // the overlay works in CSS pixels: the camera's aspect is the canvas's, so the same matrix holds
     drawOverlay(now / 1000);
-    if (G) hud();
+    PERF.ov += pt() - t0; t0 = pt();
+    if (G && (hudT += dt) > 0.25) { hudT = 0; hud(); }
+    PERF.hud += pt() - t0;
   }
   requestAnimationFrame(frame);
 }
@@ -877,12 +896,12 @@ function warmCores() {
   const seen = new Set(), list = [];
   for (const f of sim.fish) if (!seen.has(f.sp)) { seen.add(f.sp); const q = Object.create(f); Object.defineProperty(q, "fade", { value: 0, writable: true, configurable: true }); list.push(q); }
   const t0 = performance.now();
-  EcologyRender.frame(R2, { sim: { fish: list, cfg: sim.cfg, speciesRT: sim.speciesRT, carcasses: [], _bodyLen: (f) => sim._bodyLen(f) }, time: 0, worldW: sim.bounds.w, worldH: sim.bounds.h, dpr, camera: { tilt: cam.tilt, zoom: cam.zoom }, render: ECHO_RENDER });
+  drawEcho({ fish: list, cfg: sim.cfg, speciesRT: sim.speciesRT, carcasses: [], _bodyLen: (f) => sim._bodyLen(f) }, 0, { sim, worldW: sim.bounds.w, worldH: sim.bounds.h, camera: { tilt: cam.tilt, zoom: cam.zoom } });
   window.__fpWarmMs = Math.round(performance.now() - t0);
 }
 $("loading").textContent = "SHAPING THE CREATURES";
 setTimeout(() => { warmCores(); $("loading").hidden = true; showTitle(); requestAnimationFrame(frame); }, 30);
-window.__fp = { openDial, turnTo, lockDial, get DIAL() { return DIAL; }, get R2() { return R2; }, get G() { return G; }, get sim() { return sim; }, T, tag, startFault, collapse, startDive, fileClaim, ui, renderLog,
+window.__fp = { PERF, perf() { const o = {}; for (const k of ['step', 'base', 'echo', 'ov', 'hud']) o[k] = +(PERF[k] / Math.max(1, PERF.n)).toFixed(2); o.frames = PERF.n; for (const k in PERF) PERF[k] = 0; return o; }, openDial, turnTo, lockDial, get DIAL() { return DIAL; }, get R2() { return R2; }, get G() { return G; }, get sim() { return sim; }, T, tag, startFault, collapse, startDive, fileClaim, ui, renderLog,
   advance(sec) { for (let i = 0; i < sec * 30 && G && !G.over; i++) step(1 / 30); } };   // for tests: run the game without drawing
 })();
 </script>
