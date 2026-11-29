@@ -22,13 +22,13 @@ window.LIBRARY_CATALOG = {
    "id": "01-ophanim",
    "n": 1,
    "name": "Ophanim",
-   "file": "library/interface-studies/01-ophanim.html"
+   "file": "library/components/interaction/ophanim/ophanim.html"
   },
   {
    "id": "02-ophanim-iris",
    "n": 2,
    "name": "Ophanim Iris",
-   "file": "library/interface-studies/02-ophanim-iris.html"
+   "file": "library/components/interaction/ophanim-iris/ophanim-iris.html"
   },
   {
    "id": "03-reliquary",
@@ -52,19 +52,19 @@ window.LIBRARY_CATALOG = {
    "id": "05-signal-and-mass",
    "n": 5,
    "name": "Signal and Mass",
-   "file": "library/interface-studies/05-signal-and-mass.html"
+   "file": "library/components/interaction/signal-and-mass/signal-and-mass.html"
   },
   {
    "id": "06-rain-vortex",
    "n": 6,
    "name": "Rain Vortex",
-   "file": "library/interface-studies/06-rain-vortex.html"
+   "file": "library/components/interaction/rain-vortex/rain-vortex.html"
   },
   {
    "id": "07-rain-vortex-rev-b",
    "n": 7,
    "name": "Rain Vortex Rev B",
-   "file": "library/interface-studies/07-rain-vortex-rev-b.html"
+   "file": "library/components/interaction/rain-vortex-rev-b/rain-vortex-rev-b.html"
   },
   {
    "id": "08-ophanim-wheels",
@@ -224,6 +224,18 @@ window.LIBRARY_CATALOG = {
     "click"
    ],
    "description": "Vertebra spine that locks outward from the centre in four stages on a press of the key"
+  },
+  {
+   "id": "spine-slug",
+   "name": "Spine Slug",
+   "file": "library/components/interaction/spine-slug/spine-slug.html",
+   "category": "interaction",
+   "tags": [
+    "svg",
+    "hover",
+    "spine"
+   ],
+   "description": "Six-vertebra slug that explodes from assembled to articulated on hover"
   },
   {
    "id": "spine-lock-alert",

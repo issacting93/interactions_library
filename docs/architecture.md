@@ -1,7 +1,7 @@
 # The creature engine: a map
 
 How a flat drawing becomes a creature that walks, hunts and is drawn solid, and which file does each step. This covers the creature and
-ecology side of `shared/engine/`. Forge (the world file, the generators, the city) has its own document: [`forge-system.md`](forge-system.md).
+ecology side of `packages/`. Forge (the world file, the generators, the city) has its own document: [`forge-system.md`](forge-system.md).
 
 Everything is a classic script that sets one global (`window.PartSolid`, `window.CreatureBody`...). There is no bundler. A page loads the
 scripts it needs, in order, by relative path from `shared/`.
@@ -43,7 +43,7 @@ The Stag, as an example:
 |---|---|
 | A kit part's drawing | `packages/kit/data/creature-parts.json` (built by `packages/kit/catalog/`) |
 | A sheet walker | `PLANS` in `species-rig.js` |
-| A built creature (its parts, text, colour, brain, switches) | its spec in `shared/engine/creatures/` |
+| A built creature (its parts, text, colour, brain, switches) | its spec in `packages/motion/creatures/` |
 | A tank species (swimmers) | `packages/kit/ecology-species.js` |
 | A species' look (material, pattern, five colours) | `packages/kit/data/creature-looks.json` |
 | A species' shape (how its drawing is made solid: method, amounts, single parts' own settings) | `packages/kit/data/creature-shapes.json` |

@@ -9,7 +9,7 @@ touched; a path with no stroke stays as it is. Run it after swap_shapes.py (whic
 import json, os, re, sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..")
 FILES = ["packages/kit/data/creature-parts.json", "world/forges/bestiary-forge/library.json",
-         "world/creature-architecture-system/tools/block-forge/parts.json", "world/creature-architecture-system/tools/tower-forge-ornament/parts.json"]
+         "world/creature-architecture-system/tools/block-forge/parts.json"]
 TAG = re.compile(r"<(path|circle|ellipse|rect|line|polyline|polygon)\b([^>]*?)(/?)>")
 count = {"set": 0, "kept": 0}
 

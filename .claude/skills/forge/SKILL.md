@@ -17,7 +17,7 @@ from the mockup, a comment usually says why.
 | | What it is | Where |
 |---|---|---|
 | **Tower Forge (Rust)** | From-scratch Bevy/egui desktop reimplementation of just the Tower generator. Its own `world/forge/README.md` documents it fully — read that, not this file, for `forge-core`/`forge-search`/`forge-gltf`/`forge-cli`/`forge-app`. | `world/forge/crates/` |
-| **Forge (this skill)** | The world/registry/bridge system: worlds, prefabs, the generator registry, the City/Ecology pipeline. | `world/forge/web/` + `packages/forge/`, `packages/city/`, `shared/engine/ecology/` |
+| **Forge (this skill)** | The world/registry/bridge system: worlds, prefabs, the generator registry, the City/Ecology pipeline. | `world/forge/web/` + `packages/forge/`, `packages/city/`, `packages/ecology/` |
 
 The creature and ecology engine (walkers, the Maw, solids, the built creatures) is mapped in
 `docs/architecture.md`; adding a creature is `docs/creatures.md`. Start at `docs/README.md`.

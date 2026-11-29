@@ -17,7 +17,7 @@ How changes reach `main`, what is checked, and how to run every check by hand. W
 | Rust tests, clippy | the engine's own rules; Rust mistakes (`-D warnings`; the lints the engine keeps on purpose are listed with reasons in `engine/src/lib.rs`) | every push | `cd games/the-maw/engine && cargo test && cargo clippy -- -D warnings` |
 | Engine freshness | `eco-engine.js` built from Rust that has since changed, or edited by hand | every push | `cd games/the-maw && npm run check:engine` (rebuild: `npm run build:engine`) |
 | TypeScript, vitest | the run layer and the engine's loader | every push | `cd games/the-maw && npx tsc --noEmit && npx vitest run` |
-| ESLint (bugs only) | duplicate keys, unreachable code, constants reassigned, comparisons that are always the same (not style) | every push | at the root: `games/the-maw/node_modules/.bin/eslint shared/engine` |
+| ESLint (bugs only) | duplicate keys, unreachable code, constants reassigned, comparisons that are always the same (not style) | every push | at the root: `games/the-maw/node_modules/.bin/eslint packages` |
 | The game's data | a stage roster, crew or rule naming something that does not exist (the page silently skips those), bad numbers | every push | `cd games/the-maw && node tests/data-check.mjs` |
 | Engine against JavaScript | the Rust engine giving a different number from the JavaScript it replaces | one seed every push, all nightly | `cd games/the-maw && node tests/engine-sim.mjs [seed]`, `node tests/engine-body.mjs`, `node tests/engine-surface.mjs` |
 | The tank, engine on and off | the same in the real page (diet, the Maw, walkers) | nightly | `python3 world/forges/fish-tool/tests/engine-replay.py 4242` |
