@@ -137,7 +137,28 @@
     if (body[tpl] && g.shaft.h > 10) { g.shaft.wall = body[tpl]; g.shaft.taper = tpl === "hive" ? 1 : 0.8; }
     if (tpl === "gate" || tpl === "gothic" || tpl === "pagoda") g.bays.on = tpl !== "gate";
     if (tpl === "rotunda") { const b = () => ({ part: pk("bead"), scale: 1 }); Object.assign(g.bays.rules, { "drum.center": { part: pk("lamp"), scale: 1.1 }, "drum.side": b(), "drum.end": b() }); g.bays.width = 34; }
+    if (REFINE.on) refine(g);
     return g;
+  }
+
+  /* Design pass over a fresh genome, applied after every pick so a seed keeps its parts (nothing here draws from R).
+     Silhouette: walls that taper hard and terraces that step in, so each form has a profile. Walls: buttress steps, window rows and pinnacles
+     on every form with a wall. Composition: one part for the end and side bays of a tier with a bigger centre bay as the focal point, and
+     the terrace friezes alternating a b a instead of three different ones. */
+  const REFINE = { on: false };   // off unless a page turns it on (Tower Forge does), so other pages' seeded towers keep their shapes
+  function refine(g) {
+    const t = g.tpl, sh = g.shaft, set = (o) => Object.assign(sh, o), up = (v, a, b) => Math.min(b, Math.max(a, v));
+    if (t === "lighthouse") { sh.h *= 1.1; set({ wall: 0.5, taper: 0.62, steps: 2, lancets: 2, crenel: true }); g.balc.taper = Math.min(0.45, g.balc.taper * 1.4); }
+    else if (t === "spire") { sh.h *= 1.05; set({ wall: 0.36, taper: 0.5, steps: 2, lancets: 2, pinnacles: true }); g.balc.taper = Math.min(0.6, g.balc.taper * 1.2); }
+    else if (t === "hive") { if (sh.h > 10) set({ taper: 0.9, steps: 2, lancets: 1, crenel: true }); }
+    else if (t === "shrine") { if (sh.h > 10) set({ wall: 0.36, taper: 0.8, steps: 2, lancets: 1, crenel: true }); }
+    else if (t === "pagoda") { set({ taper: 0.42, lancets: 1 }); g.balc.taper = Math.min(0.7, g.balc.taper + 0.12); }
+    else if (t === "gothic") { set({ taper: 0.7, steps: Math.max(sh.steps || 0, 3), lancets: up((sh.lancets || 3) + 1, 3, 5), crenel: true }); }
+    else if (t === "hall") { set({ taper: 0.9, steps: 2 }); }
+    if (t !== "hall" && t !== "gate" && g.base.n) g.base.step = +(g.base.step * 0.95).toFixed(3);
+    const fr = g.base.frieze; if (fr && fr.length === 3) fr[2] = fr[0];
+    for (const f of ["base.ground", "base", "drum"]) { const e = g.bays.rules[f + ".end"], d = g.bays.rules[f + ".side"], c = g.bays.rules[f + ".center"];
+      if (e && d) d.part = e.part; if (c && c.scale) c.scale = +(c.scale * 1.2).toFixed(2); }
   }
 
   function mutate(g0, R, pool) {
@@ -527,5 +548,5 @@
     };
   }
 
-  window.SpireGenerator = { newGenome, generate, mutate, toTowerSpec, RULES, ruleFor, makeBays, W, H, AX, GROUND };
+  window.SpireGenerator = { REFINE, refine, newGenome, generate, mutate, toTowerSpec, RULES, ruleFor, makeBays, W, H, AX, GROUND };
 })();

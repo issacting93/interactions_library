@@ -79,16 +79,19 @@
     return (p._solidRead = r);
   }
 
+  // the shapes drawn inside a part: -1 sunk .. 1 raised, and how deep its inner lines press (PartSolid's own defaults); set by a page, read at bake
+  const SHAPE = { inner: 0.35, crease: 0.5 };
+
   // detail: how finely a part is meshed; 1 is the default, 0.7 light, 1.4 full
   function bake(PS, p, s, sec, detail, stats) {
     const L = LOOK[sec] || DEFAULT, rd = readPart(PS, p);
     if (!rd) return null;
     const stood = max(p.w, p.h) * s;
     const res = clamp(round(sqrt(stood) * 3.2 * detail / 4) * 4, 8, 64), grid = clamp(res * 3, 48, 160);
-    const key = L.mode + '|' + L.thick + '|' + res + (L.holes ? '|h' : ''), cache = p._solidCache || (p._solidCache = {});
+    const key = L.mode + '|' + L.thick + '|' + res + (L.holes ? '|h' : '') + '|' + SHAPE.inner + '|' + SHAPE.crease, cache = p._solidCache || (p._solidCache = {});
     if (cache[key] !== undefined) return cache[key];
     let so = null;
-    try { so = PS.build(rd, { mode: L.mode, thick: L.thick, res, grid, edge: 0.05, holes: !!L.holes }); } catch (e) { so = null; }
+    try { so = PS.build(rd, { mode: L.mode, thick: L.thick, res, grid, edge: 0.05, holes: !!L.holes, inner: SHAPE.inner, crease: SHAPE.crease }); } catch (e) { so = null; }
     if (so && (!so.tris || so.empty)) so = null;
     stats.bakes++;
     return (cache[key] = so);
@@ -255,5 +258,5 @@
     };
   }
 
-  window.SpireSolid = { sink, LOOK, SECS, displace };
+  window.SpireSolid = { sink, LOOK, SECS, displace, SHAPE };
 })();

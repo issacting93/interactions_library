@@ -1,4 +1,4 @@
-<title>Spire Forge</title>
+<title>Tower Forge</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IM+Fell+English+SC&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
@@ -83,8 +83,18 @@ details summary { cursor: pointer; }
 .stagehead input[type=text] { font: 400 24px/1.1 var(--f-display); background: transparent; border: 0; border-bottom: 1px solid transparent; border-radius: 0; padding: 2px 0; width: min(100%, 420px); }
 .stagehead input[type=text]:hover, .stagehead input[type=text]:focus { border-bottom-color: var(--rule); }
 .stage { background: var(--plate); border: 1px solid var(--rule); border-radius: 10px; overflow: hidden; aspect-ratio: 2 / 3; max-height: 82vh; width: 100%; max-width: 640px; justify-self: center; }
+[hidden] { display: none !important; }
+.views { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); justify-items: center; }
+.views.both { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.views.v2d .stage3d, .views.v3d #stage { display: none; }
+.stage3d { border: 1px solid var(--rule); border-radius: 10px; overflow: hidden; aspect-ratio: 2 / 3; max-height: 82vh; width: 100%; max-width: 640px; background: #0a0d11; }
+.views.v3d .stage3d { aspect-ratio: 4 / 5; max-width: 900px; }
+@media (max-width: 900px) { .views.both { grid-template-columns: minmax(0, 1fr); } }
 .stage svg { display: block; width: 100%; height: 100%; }
 .stats { font: 12px var(--f-mono); color: var(--dim); text-align: center; }
+.combine { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 14px; margin-top: 14px; align-items: start; }
+.combine .donor { display: grid; gap: 4px; justify-items: center; } .combine .donor img { width: 110px; aspect-ratio: 2 / 3; background: var(--plate); border: 1px solid var(--rule); border-radius: 8px; }
+.combine .cbody { display: grid; gap: 10px; } #donorTpl button { font-size: 11px; padding: 6px 2px; }
 .vars { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
 @media (max-width: 640px) { .vars { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .var { all: unset; aspect-ratio: 2 / 3; background: var(--plate); border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; cursor: pointer; }
@@ -104,7 +114,7 @@ details summary { cursor: pointer; }
 
 <div class="wrap">
   <header class="mast">
-    <h1>Spire Forge</h1>
+    <h1>Tower Forge</h1>
     <p>Alien buildings drawn from your creature parts. Each one is a flat elevation, massed from simple volumes and then dressed in your parts at their native size: friezes in rows, beads on rails, blades fanned around a crown.</p>
   </header>
 
@@ -128,6 +138,8 @@ details summary { cursor: pointer; }
           <button class="btn" id="varBtn" type="button">Variations</button>
           <button class="btn" id="undoBtn" type="button" disabled>Undo</button>
         </div>
+        <span class="label">Roll a whole tower by mood · silhouette, 3D form and attachments together</span>
+        <div class="seg" id="moodRoll" role="group" style="grid-template-columns: repeat(6, 1fr)"><button type="button" data-v="spire">Spire</button><button type="button" data-v="shrine">Shrine</button><button type="button" data-v="keep">Keep</button><button type="button" data-v="relic">Relic</button><button type="button" data-v="ruin">Ruin</button><button type="button" data-v="any">Any</button></div>
       </div>
 
       <div class="group" id="g-base">
@@ -186,6 +198,36 @@ details summary { cursor: pointer; }
         </div>
       </div>
 
+      <div class="group" id="g-form">
+        <header><h3>In the round</h3><button class="btn small" id="rollForm" type="button">Roll form</button></header>
+        <p class="msg">How the drawing becomes 3D. The elevation stays the front view.</p>
+        <div class="seg" id="plan" role="group" aria-label="Plan"><button type="button" data-v="lathe">Round</button><button type="button" data-v="facet">Faceted</button><button type="button" data-v="slab">Slab</button><button type="button" data-v="cross">Cross</button></div>
+        <div class="row"><label for="form-sides">Sides</label><input type="range" id="form-sides" min="3" max="12" step="1"><output></output></div><div class="row"><label for="form-depth">Depth</label><input type="range" id="form-depth" min="0.15" max="1" step="0.01"><output></output></div><div class="row"><label for="form-arm">Arm width</label><input type="range" id="form-arm" min="0.15" max="0.9" step="0.01"><output></output></div><div class="row"><label for="form-rot">Turn</label><input type="range" id="form-rot" min="0" max="90" step="1"><output></output></div>
+        <div class="row"><label for="form-twist">Twist</label><input type="range" id="form-twist" min="-180" max="180" step="1"><output></output></div><div class="row"><label for="form-flare">Flare</label><input type="range" id="form-flare" min="-0.6" max="0.6" step="0.01"><output></output></div><div class="row"><label for="form-lean">Lean</label><input type="range" id="form-lean" min="-0.25" max="0.25" step="0.005"><output></output></div>
+        <div class="row"><label for="form-from">From</label><input type="range" id="form-from" min="0" max="1" step="0.01"><output></output></div><div class="row"><label for="form-to">To</label><input type="range" id="form-to" min="0" max="1" step="0.01"><output></output></div>
+      </div>
+
+      <div class="group" id="g-att">
+        <header><h3>Attachments</h3><button class="btn small" id="rollAtt" type="button">Roll</button></header>
+        <p class="msg">Floating sections, a held core and rings, from the reference boards. 3D only.</p>
+        <span class="label">Detach</span>
+        <div class="row"><label for="att-cuts">Cuts</label><input type="range" id="att-cuts" min="0" max="3" step="1"><output></output></div><div class="row"><label for="att-gap">Gap</label><input type="range" id="att-gap" min="0.02" max="0.25" step="0.005"><output></output></div><div class="row"><label for="att-drift">Drift</label><input type="range" id="att-drift" min="0" max="1" step="0.01"><output></output></div>
+        <span class="label">Core</span>
+        <div class="seg" id="coreKind" role="group" style="grid-template-columns: repeat(4, 1fr)"><button type="button" data-v="none">None</button><button type="button" data-v="orb">Orb</button><button type="button" data-v="eye">Eye</button><button type="button" data-v="crystal">Crystal</button></div><div class="seg" id="cradleKind" role="group" style="grid-template-columns: repeat(4, 1fr)"><button type="button" data-v="none">Bare</button><button type="button" data-v="ring">Ring</button><button type="button" data-v="pylons">Pylons</button><button type="button" data-v="cup">Cup</button></div>
+        <div class="row"><label for="att-coreAt">Height</label><input type="range" id="att-coreAt" min="0.1" max="0.95" step="0.01"><output></output></div><div class="row"><label for="att-coreSize">Size</label><input type="range" id="att-coreSize" min="0.4" max="2" step="0.01"><output></output></div><div class="row"><label for="att-face">Facing</label><input type="range" id="att-face" min="0" max="360" step="5"><output></output></div>
+        <span class="label">Rings</span>
+        <div class="row"><label for="att-rings">Rings</label><input type="range" id="att-rings" min="0" max="5" step="1"><output></output></div><div class="seg" id="ringOnKind" role="group" style="grid-template-columns: repeat(2, 1fr)"><button type="button" data-v="tower">Round the tower</button><button type="button" data-v="core">Round the core</button></div><div class="row"><label for="att-ringR">Size</label><input type="range" id="att-ringR" min="0.6" max="2.5" step="0.01"><output></output></div><div class="row"><label for="att-ringTilt">Tilt</label><input type="range" id="att-ringTilt" min="-80" max="80" step="1"><output></output></div><div class="row"><label for="att-ringSpread">Offset</label><input type="range" id="att-ringSpread" min="0" max="60" step="1"><output></output></div><div class="row"><label for="att-ringPartial">Broken</label><input type="range" id="att-ringPartial" min="0" max="0.85" step="0.01"><output></output></div>
+        <div class="btns"><label class="toggle"><input type="checkbox" id="att-ringGlow"> Lit gaps</label></div>
+        <span class="label">Arms</span>
+        <div class="row"><label for="att-arms">Arms</label><input type="range" id="att-arms" min="0" max="6" step="1"><output></output></div><div class="row"><label for="att-armAt">Height</label><input type="range" id="att-armAt" min="0.15" max="0.9" step="0.01"><output></output></div><div class="row"><label for="att-armLen">Reach</label><input type="range" id="att-armLen" min="0.4" max="2" step="0.01"><output></output></div><div class="row"><label for="att-armRise">Rise</label><input type="range" id="att-armRise" min="0" max="1.4" step="0.01"><output></output></div><div class="seg" id="armEndKind" role="group" style="grid-template-columns: repeat(3, 1fr)"><button type="button" data-v="ring">Ring</button><button type="button" data-v="orb">Orb</button><button type="button" data-v="hook">Hook</button></div>
+        <div class="btns"><label class="toggle"><input type="checkbox" id="att-armBranch"> Branch</label><label class="toggle"><input type="checkbox" id="att-armSym"> Paired</label></div>
+        <span class="label">Holes</span>
+        <div class="row"><label for="att-holes">Holes</label><input type="range" id="att-holes" min="0" max="3" step="1"><output></output></div><div class="row"><label for="att-holeAt">Height</label><input type="range" id="att-holeAt" min="0.1" max="0.9" step="0.01"><output></output></div><div class="row"><label for="att-holeSize">Size</label><input type="range" id="att-holeSize" min="0.3" max="1.6" step="0.01"><output></output></div><div class="seg" id="holeAxisKind" role="group" style="grid-template-columns: repeat(3, 1fr)"><button type="button" data-v="front">Front to back</button><button type="button" data-v="side">Side to side</button><button type="button" data-v="both">Both</button></div>
+        <div class="btns"><label class="toggle"><input type="checkbox" id="att-holeGlow"> Lit inside</label></div>
+        <span class="label">Beam and frame</span>
+        <div class="seg" id="beamKind" role="group" style="grid-template-columns: repeat(4, 1fr)"><button type="button" data-v="none">No beam</button><button type="button" data-v="down">Down</button><button type="button" data-v="up">Up</button><button type="button" data-v="both">Both</button></div><div class="seg" id="frameKind" role="group" style="grid-template-columns: repeat(4, 1fr)"><button type="button" data-v="none">No frame</button><button type="button" data-v="ring">Oculus ring</button><button type="button" data-v="cloister">Fracture rotunda</button><button type="button" data-v="gate">Gate</button></div><div class="row"><label for="att-frameSize">Frame size</label><input type="range" id="att-frameSize" min="0.5" max="1.8" step="0.01"><output></output></div><div class="row"><label for="att-frameFace">Frame face</label><input type="range" id="att-frameFace" min="0" max="360" step="5"><output></output></div><div class="row"><label for="att-frameFracture">Fracture</label><input type="range" id="att-frameFracture" min="0" max="1" step="0.02"><output></output></div>
+      </div>
+
       <details class="group">
         <summary><h3 style="display:inline">Kit species</h3> <span class="label" id="kitCount"></span></summary>
         <p class="msg">Parts come only from the species switched on here.</p>
@@ -210,7 +252,7 @@ details summary { cursor: pointer; }
           <button class="btn" id="svgBtn" type="button">SVG</button>
           <button class="btn" id="pngBtn" type="button">PNG</button>
           <button class="btn" id="jsonBtn" type="button" title="Parameters and every placed part, for a 3D generator">Layout .json</button>
-          <button class="btn primary" id="towerBtn" type="button" title="Copy a Tower Forge spec built from this design">To Tower Forge</button>
+          <button class="btn primary" id="towerBtn" type="button" title="Copy a tower spec (the older Tower Forge format) built from this design">Copy spec</button>
           <button class="btn" id="worldBtn" type="button" title="Save this building into Forge's shared world file and tag it as a reusable prefab">Save as prefab</button>
           <button class="btn" id="worldNewBtn" type="button" hidden title="Save this design as a separate building in the world">Save as new</button>
         </div>
@@ -220,13 +262,23 @@ details summary { cursor: pointer; }
         <p class="msg" id="tfMsg">In Tower Forge, open the code dialog, paste this in and press Load. Every terrace, shaft section and drum becomes a tier, balconies become balcony bands, and your parts come along as glowing ornament: bay parts set round each tier, friezes as cornice bands, ribs up the shaft, and the crown's blade fans swept round the axis.</p>
         <textarea id="tfCode" rows="8" spellcheck="false" aria-label="Tower Forge spec" style="font: 12px/1.4 var(--f-mono)"></textarea>
       </div>
-      <div class="stage" id="stage" role="img" aria-label="Elevation drawing of the building"></div>
+      <div class="seg" id="viewSeg" role="group" aria-label="View" style="grid-template-columns: repeat(3, 1fr); max-width: 360px; justify-self: center; width: 100%"><button type="button" data-view="v2d">Elevation</button><button type="button" data-view="both" aria-pressed="true">Both</button><button type="button" data-view="v3d">3D</button></div>
+      <div class="views both" id="views"><div class="stage" id="stage" role="img" aria-label="Elevation drawing of the building"></div><iframe class="stage3d" id="stage3d" title="The building in 3D" src="tower3d.html?embed" loading="eager"></iframe></div>
       <div class="stats" id="stats"></div>
       <p class="msg" id="msg" role="status"></p>
 
       <div>
-        <div class="stagehead" style="margin-bottom:10px"><h2>Variations</h2><span class="label">tap one to adopt it</span></div>
+        <div class="stagehead" style="margin-bottom:10px"><h2>Variations</h2><span class="label" id="varsLabel">tap one to adopt it</span></div>
         <div class="vars" id="vars"></div>
+        <div class="combine">
+          <div class="donor"><img id="donorImg" alt="The donor building"><span class="label" id="donorName">donor</span></div>
+          <div class="cbody">
+            <div class="stagehead" style="margin:0"><h2>Combine</h2><span class="label">take a section from the donor; widths are matched so it sits on what's below</span></div>
+            <div class="seg" id="donorTpl" role="group" aria-label="Donor type" style="grid-template-columns: repeat(9, 1fr)"></div>
+            <div class="btns"><button class="btn small" id="donorNew" type="button">Another donor</button><button class="btn small" id="donorMe" type="button">Donor = this one</button>
+              <button class="btn" data-graft="foot" type="button">Take foot</button><button class="btn" data-graft="body" type="button">Take body</button><button class="btn" data-graft="crown" type="button">Take crown</button><button class="btn" data-graft="form" type="button">Take 3D form</button><button class="btn" data-graft="att" type="button">Take attachments</button><button class="btn" id="blendBtn" type="button">Blend &times;6</button><button class="btn primary" id="crossBtn" type="button">Cross &times;6</button></div>
+          </div>
+        </div>
       </div>
 
       <div>
@@ -240,7 +292,7 @@ details summary { cursor: pointer; }
 <script src="../../../packages/forge/forge-ai.js"></script>
 <script src="../../forge/web/forge-world.js"></script>
 <script src="../../../packages/core/kit-utils.js"></script>
-<script src="../../../packages/city/spire-generator.js"></script>
+<script src="../../../packages/city/spire-generator.js"></script><script>window.SpireGenerator.REFINE.on = true;</script>
 <script src="../../../packages/city/forge-building.js"></script>
 <script src="../../forge/web/forge-bridge.js"></script>
 <script src="../../../packages/render/style-recipes.js"></script>
@@ -317,14 +369,21 @@ const SLIDERS = [
   ["shaft-h", "shaft", "h"], ["balc-n", "balc", "n"], ["balc-half", "balc", "half"], ["balc-taper", "balc", "taper"],
   ["drums-n", "drums", "n"], ["drums-half", "drums", "half"], ["drums-h", "drums", "h"],
   ["crown-R", "crown", "R"], ["crown-n", "crown", "n"], ["crown-beads", "crown", "beads"],
-  ["dome-rise", "dome", "rise"], ["dome-shells", "dome", "shells"]
+  ["dome-rise", "dome", "rise"], ["dome-shells", "dome", "shells"],
+  ["form-sides", "form", "sides"], ["form-depth", "form", "depth"], ["form-arm", "form", "arm"], ["form-rot", "form", "rot"], ["form-twist", "form", "twist"], ["form-flare", "form", "flare"], ["form-lean", "form", "lean"], ["form-from", "form", "from"], ["form-to", "form", "to"],
+  ["att-cuts", "att", "cuts"], ["att-gap", "att", "gap"], ["att-drift", "att", "drift"], ["att-coreAt", "att", "coreAt"], ["att-coreSize", "att", "coreSize"], ["att-face", "att", "face"], ["att-rings", "att", "rings"], ["att-ringR", "att", "ringR"], ["att-ringTilt", "att", "ringTilt"], ["att-ringSpread", "att", "ringSpread"], ["att-ringPartial", "att", "ringPartial"], ["att-arms", "att", "arms"], ["att-armAt", "att", "armAt"], ["att-armLen", "att", "armLen"], ["att-armRise", "att", "armRise"], ["att-frameFace", "att", "frameFace"], ["att-frameFracture", "att", "frameFracture"], ["att-frameSize", "att", "frameSize"], ["att-holes", "att", "holes"], ["att-holeAt", "att", "holeAt"], ["att-holeSize", "att", "holeSize"]
 ];
-const CHECKS = [["dome-on", "dome", "on"], ["bays-on", "bays", "on"], ["shaft-ribs", "shaft", "ribs"], ["crown-spire", "crown", "spire"], ["crown-beams", "crown", "beams"], ["butt-on", "butt", "on"]];
+const CHECKS = [["att-ringGlow", "att", "ringGlow"], ["att-holeGlow", "att", "holeGlow"], ["att-armBranch", "att", "armBranch"], ["att-armSym", "att", "armSym"], ["dome-on", "dome", "on"], ["bays-on", "bays", "on"], ["shaft-ribs", "shaft", "ribs"], ["crown-spire", "crown", "spire"], ["crown-beams", "crown", "beams"], ["butt-on", "butt", "on"]];
 const fmt = v => Math.abs(v) >= 10 ? String(Math.round(v)) : Number.isInteger(+v) ? String(v) : (+v).toFixed(2);
 function syncControls() {
   const g = state.g;
   if (!g.bays) g.bays = makeBays(rng(g.seed || 1));
   if (!g.dome) g.dome = { on: false, rise: 0.8, shells: 2, bead: null };
+  g.form = Object.assign({ plan: "lathe", sides: 6, depth: 0.45, arm: 0.42, rot: 0, twist: 0, flare: 0, lean: 0, from: 0, to: 1 }, g.form || {});
+  document.querySelectorAll("#plan button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === g.form.plan));
+  g.att = Object.assign({ cuts: 0, gap: 0.08, drift: 0, core: "none", cradle: "ring", coreAt: 0.55, coreSize: 1, face: 0, rings: 0, ringOn: "tower", ringR: 1.5, ringTilt: 15, ringSpread: 25, ringPartial: 0, ringGlow: true, arms: 0, armAt: 0.6, armLen: 1, armRise: 0.6, armBranch: true, armEnd: "ring", armSym: true, beam: "none", frame: "none", frameFace: 0, frameFracture: 0, frameSize: 1, holes: 0, holeAt: 0.5, holeSize: 1, holeAxis: "front", holeGlow: false }, g.att || {});
+  for (const [id, key] of [["coreKind", "core"], ["cradleKind", "cradle"], ["ringOnKind", "ringOn"], ["armEndKind", "armEnd"], ["beamKind", "beam"], ["frameKind", "frame"], ["holeAxisKind", "holeAxis"]]) document.querySelectorAll("#" + id + " button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === g.att[key]));
+  { const p = g.form.plan; $("form-sides").closest(".row").hidden = p !== "facet"; $("form-depth").closest(".row").hidden = p !== "slab"; $("form-arm").closest(".row").hidden = p !== "cross"; $("form-rot").closest(".row").hidden = p === "lathe"; }
   renderRules();
   for (const [id, a, b] of SLIDERS) { const el = $(id); el.value = g[a][b]; el.nextElementSibling.textContent = fmt(g[a][b]); }
   for (const [id, a, b] of CHECKS) $(id).checked = !!g[a][b];
@@ -340,6 +399,26 @@ for (const [id, a, b] of SLIDERS) {
   el.addEventListener("input", () => { state.g[a][b] = +el.value; el.nextElementSibling.textContent = fmt(+el.value); scheduleRender(); });
 }
 for (const [id, a, b] of CHECKS) $(id).addEventListener("change", e => { push(); state.g[a][b] = e.target.checked; render(); });
+{ const box = $("donorTpl"); for (const b of document.querySelectorAll("#tpl button")) { const c = document.createElement("button"); c.type = "button"; c.dataset.v = b.dataset.v; c.textContent = b.textContent; c.onclick = () => setDonor(newGenome(b.dataset.v, Math.floor(Math.random() * 1e9))); box.append(c); } }
+$("donorNew").onclick = () => setDonor(newGenome(donor ? donor.tpl : "gothic", Math.floor(Math.random() * 1e9)));
+$("donorMe").onclick = () => setDonor(state.g, "this one");
+document.querySelectorAll("[data-graft]").forEach(b => b.onclick = () => { if (!donor) return; push(); state.g = graft(state.g, donor, b.dataset.graft); syncControls(); render(); variations(); });
+$("blendBtn").onclick = () => { if (donor) { variations(blends()); $("varsLabel").textContent = "blends with the donor, 15% to 85% · tap one to adopt it"; } };
+document.querySelectorAll("#moodRoll button").forEach(b => b.onclick = () => { push(); state.g = rollMood(b.dataset.v); $("name").value = defaultName(); syncControls(); render(); variations(); document.querySelectorAll("#moodRoll button").forEach(x => x.setAttribute("aria-pressed", x === b)); });
+$("crossBtn").onclick = () => { if (donor) variations(crosses()); };
+document.querySelectorAll("#plan button").forEach(b => b.addEventListener("click", () => { push(); state.g.form.plan = b.dataset.v; syncControls(); render(); }));
+for (const [id, key] of [["coreKind", "core"], ["cradleKind", "cradle"], ["ringOnKind", "ringOn"], ["armEndKind", "armEnd"], ["beamKind", "beam"], ["frameKind", "frame"], ["holeAxisKind", "holeAxis"]]) document.querySelectorAll("#" + id + " button").forEach(b => b.addEventListener("click", () => { push(); state.g.att[key] = b.dataset.v; syncControls(); render(); }));
+$("rollAtt").onclick = () => { push(); const R = Math.random, pick = (a) => a[Math.floor(R() * a.length)], core = pick(["none", "orb", "orb", "eye", "crystal"]);
+  state.g.att = { cuts: pick([0, 0, 1, 1, 2, 3]), gap: +(0.04 + R() * 0.1).toFixed(3), drift: R() < 0.4 ? +(R() * 0.8).toFixed(2) : 0, core, cradle: pick(["ring", "ring", "pylons", "cup", "none"]), coreAt: +(0.35 + R() * 0.45).toFixed(2), coreSize: +(0.8 + R() * 0.6).toFixed(2), face: 0,
+    rings: pick([0, 1, 2, 2, 3]), ringOn: core !== "none" && R() < 0.6 ? "core" : "tower", ringR: +(1 + R() * 0.8).toFixed(2), ringTilt: Math.round((R() - 0.5) * 70), ringSpread: Math.round(R() * 45), ringPartial: R() < 0.5 ? +(R() * 0.6).toFixed(2) : 0, ringGlow: R() < 0.7,
+    arms: pick([0, 0, 2, 2, 4, 3]), armAt: +(0.4 + R() * 0.4).toFixed(2), armLen: +(0.7 + R() * 0.8).toFixed(2), armRise: +(0.3 + R() * 0.8).toFixed(2), armBranch: R() < 0.6, armEnd: pick(["ring", "ring", "orb", "hook"]), armSym: R() < 0.7,
+    beam: core !== "none" && R() < 0.5 ? pick(["down", "up", "both"]) : "none", frame: pick(["none", "none", "none", "ring", "gate", "cloister"]), frameFace: 0, frameFracture: R() < 0.3 ? +(R() * 0.6).toFixed(2) : 0, holes: pick([0, 0, 0, 1, 1, 2]), holeAt: +(0.35 + R() * 0.4).toFixed(2), holeSize: +(0.7 + R() * 0.6).toFixed(2), holeAxis: pick(["front", "front", "side", "both"]), holeGlow: R() < 0.5 };
+  syncControls(); render(); };
+$("rollForm").onclick = () => { push(); const R = Math.random, pick = (a) => a[Math.floor(R() * a.length)];
+  state.g.form = { plan: pick(["lathe", "facet", "facet", "slab", "cross"]), sides: pick([4, 5, 6, 8]), depth: +(0.25 + R() * 0.5).toFixed(2), arm: +(0.25 + R() * 0.4).toFixed(2), rot: R() < 0.5 ? 0 : 45,
+    twist: R() < 0.4 ? Math.round((R() - 0.5) * 160) : 0, flare: R() < 0.35 ? +((R() - 0.5) * 0.6).toFixed(2) : 0, lean: R() < 0.25 ? +((R() - 0.5) * 0.24).toFixed(3) : 0,
+    from: R() < 0.5 ? 0 : +(R() * 0.35).toFixed(2), to: R() < 0.6 ? 1 : +(0.6 + R() * 0.35).toFixed(2) };
+  syncControls(); render(); };
 document.querySelectorAll("[data-swap]").forEach(b => b.addEventListener("click", () => swap(b.dataset.swap)));
 let raf = 0;
 function scheduleRender() { cancelAnimationFrame(raf); raf = requestAnimationFrame(render); }
@@ -352,10 +431,18 @@ function render() {
   $("stage").innerHTML = current.svg;
   $("stats").textContent = `${current.parts} parts placed · ${current.height}px tall before fitting${current.k < 0.99 ? ` · drawn at ${(current.k * 100).toFixed(0)}%` : ""}`;
   store.set("g", state.g);
+  send3d();
 }
-function variations() {
+/* the 3D view: the same genome, wrapped round the axis by creature-spire and dressed with the kit (tower3d.html) */
+let t3 = 0, ready3d = false;
+function send3d() { clearTimeout(t3); t3 = setTimeout(() => { const f = $("stage3d"); if (!ready3d || !f || !f.contentWindow || $("views").classList.contains("v2d")) return; f.contentWindow.postMessage({ type: "forge-genome", g: state.g, name: $("name").value }, "*"); }, 350); }
+addEventListener("message", (e) => { if (e.data && e.data.type === "tower3d-ready") { ready3d = true; send3d(); } });
+document.querySelectorAll("#viewSeg button").forEach((b) => b.onclick = () => { const v = b.dataset.view; $("views").className = "views " + v; document.querySelectorAll("#viewSeg button").forEach((x) => x.setAttribute("aria-pressed", x === b)); store.set("view", v); send3d(); });
+{ const v = store.get("view", "both"); const b = document.querySelector(`#viewSeg button[data-view="${v}"]`); if (b) b.click(); }
+function variations(list) {
   const R = rng(Math.floor(Math.random() * 1e9)), box = $("vars"); box.replaceChildren();
-  state.vars = Array.from({ length: 6 }, () => mutate(state.g, R));
+  state.vars = list || Array.from({ length: 6 }, () => mutate(state.g, R));
+  $("varsLabel").textContent = list ? "crosses with the donor · tap one to adopt it" : "tap one to adopt it";
   state.vars.forEach((g, i) => {
     const b = document.createElement("button"); b.className = "var"; b.type = "button"; b.setAttribute("aria-label", "Adopt variation " + (i + 1));
     const img = new Image(); img.alt = ""; img.src = svgUrl(draw(g).svg); b.append(img);
@@ -363,6 +450,60 @@ function variations() {
     box.append(b);
   });
 }
+/* ---------- combine: graft a section from a donor genome, or cross the two ---------- */
+const SECTIONS = { foot: ["base", "butt"], body: ["shaft", "balc", "drums", "gate"], crown: ["neck", "crown", "dome"], form: ["form"], att: ["att"] };
+const topHalf = (g) => g.base.n ? g.base.half * Math.pow(g.base.step, g.base.n) : g.base.half;
+let donor = null;
+function setDonor(g, name) { donor = JSON.parse(JSON.stringify(g)); $("donorImg").src = svgUrl(draw(donor).svg); $("donorName").textContent = name || donor.tpl;
+  document.querySelectorAll("#donorTpl button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === donor.tpl && !name)); }
+function graft(g, d, what) {
+  const out = JSON.parse(JSON.stringify(g)), D = JSON.parse(JSON.stringify(d));
+  for (const k of SECTIONS[what]) { if (D[k] === undefined) delete out[k]; else out[k] = D[k]; }
+  // continuity: a new body is scaled to the terrace it now stands on; a new foot rescales the old body to its top
+  if (what === "body") { const k = clamp(topHalf(g) / Math.max(20, topHalf(D)), 0.6, 1.6); out.balc.half = clamp(out.balc.half * k, 30, 260); out.drums.half = clamp(out.drums.half * k, 30, 220); }
+  if (what === "foot") { const k = clamp(topHalf(D) / Math.max(20, topHalf(g)), 0.6, 1.6); out.balc.half = clamp(out.balc.half * k, 30, 260); out.drums.half = clamp(out.drums.half * k, 30, 220); }
+  out.seed = Math.floor(Math.random() * 1e9);
+  return out;
+}
+/* blend: numbers run between this genome and the donor by t, kinds and part ids are picked by t */
+function blend(a, b, t, R) {
+  if (b === undefined) return JSON.parse(JSON.stringify(a)); if (a === undefined) return JSON.parse(JSON.stringify(b));
+  if (typeof a === "number" && typeof b === "number") { const v = a + (b - a) * t; return Number.isInteger(a) && Number.isInteger(b) ? Math.round(v) : +v.toFixed(3); }
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length ? a.map((x, i) => blend(x, b[i], t, R)) : JSON.parse(JSON.stringify(R() < t ? b : a));
+  if (a && b && typeof a === "object" && typeof b === "object") { const o = {}; for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) o[k] = k === "seed" || k === "tpl" ? (R() < t ? b[k] : a[k]) : blend(a[k], b[k], t, R); return o; }
+  return JSON.parse(JSON.stringify(R() < t ? b : a));
+}
+function blends() { const R = rng(Math.floor(Math.random() * 1e9)); return [0.15, 0.3, 0.45, 0.55, 0.7, 0.85].map((t) => blend(state.g, donor, t, R)); }
+/* roll a whole tower by mood: a template from the mood, maybe a section grafted from a sibling, then 3D form and attachments by the mood's rules */
+const MOODS = {
+  spire: { tpl: ["spire", "gothic", "lighthouse"], plan: ["lathe", "facet", "facet"], sides: [6, 8], core: ["none", "none", "orb"], rings: [0, 0, 1, 2], arms: [0, 0, 2], cuts: [0, 0, 1], frame: ["none", "ring", "none"], holes: [0] },
+  shrine: { tpl: ["shrine", "rotunda", "pagoda"], plan: ["lathe", "lathe", "facet"], sides: [8, 12], core: ["orb", "crystal", "none"], rings: [1, 2, 3], arms: [0, 0, 2], cuts: [0], frame: ["none", "cloister", "ring"], holes: [0] },
+  keep: { tpl: ["hall", "gate", "hive"], plan: ["facet", "facet", "slab"], sides: [4, 4, 6], core: ["none"], rings: [0], arms: [0], cuts: [0], frame: ["gate", "cloister", "none"], holes: [0, 0, 1] },
+  relic: { tpl: ["shrine", "gate", "spire", "lighthouse"], plan: ["slab", "slab", "cross"], sides: [4], core: ["orb", "eye", "crystal"], rings: [0, 1, 2, 3], arms: [2, 2, 4, 0], cuts: [0, 1, 1], frame: ["none"], holes: [0, 1, 1] },
+  ruin: { tpl: ["gothic", "spire", "hall", "lighthouse"], plan: ["lathe", "facet", "slab"], sides: [4, 6], core: ["none", "none", "orb"], rings: [0, 0, 1], arms: [0], cuts: [2, 3, 3], frame: ["none", "ring", "gate"], holes: [0, 0, 1] },
+};
+function rollMood(m) {
+  const R = Math.random, pick = (a) => a[Math.floor(R() * a.length)], key = m === "any" ? pick(Object.keys(MOODS)) : m, M = MOODS[key];
+  let g = newGenome(pick(M.tpl), Math.floor(R() * 1e9));
+  if (R() < 0.55) g = graft(g, newGenome(pick(M.tpl), Math.floor(R() * 1e9)), pick(["foot", "body", "crown"]));
+  const rel = key === "relic", ruin = key === "ruin", core = pick(M.core);
+  g.form = { plan: pick(M.plan), sides: pick(M.sides), depth: +(0.25 + R() * 0.35).toFixed(2), arm: +(0.3 + R() * 0.3).toFixed(2), rot: 0,
+    twist: R() < (key === "spire" ? 0.35 : 0.12) ? Math.round((R() - 0.5) * 120) : 0, flare: R() < 0.25 ? +((R() - 0.5) * 0.4).toFixed(2) : 0, lean: ruin && R() < 0.6 ? +((R() - 0.5) * 0.18).toFixed(3) : 0, from: 0, to: 1 };
+  if (key === "shrine" && R() < 0.5) g.form.from = 0.3;
+  const cuts = pick(M.cuts);
+  g.att = { cuts, gap: ruin ? +(0.04 + R() * 0.05).toFixed(3) : +(0.09 + R() * 0.06).toFixed(3), drift: ruin ? +(0.4 + R() * 0.5).toFixed(2) : 0, core, cradle: pick(rel ? ["pylons", "ring", "cup"] : ["ring", "cup", "pylons"]), coreAt: +(0.45 + R() * 0.3).toFixed(2), coreSize: +(0.9 + R() * 0.5).toFixed(2), face: 0,
+    rings: pick(M.rings), ringOn: core !== "none" && R() < 0.7 ? "core" : "tower", ringR: +(1 + R() * 0.6).toFixed(2), ringTilt: Math.round((R() - 0.5) * 50), ringSpread: Math.round(15 + R() * 30), ringPartial: ruin || R() < 0.4 ? +(0.2 + R() * 0.4).toFixed(2) : 0, ringGlow: !ruin && R() < 0.7,
+    arms: pick(M.arms), armAt: +(0.45 + R() * 0.35).toFixed(2), armLen: +(0.8 + R() * 0.6).toFixed(2), armRise: +(0.4 + R() * 0.7).toFixed(2), armBranch: R() < 0.6, armEnd: pick(["ring", "ring", "orb", "hook"]), armSym: R() < 0.75,
+    beam: core !== "none" && R() < 0.35 ? pick(["down", "up", "both"]) : "none", frame: pick(M.frame), frameFace: 0, frameFracture: ruin ? +(0.3 + R() * 0.5).toFixed(2) : 0,
+    holes: pick(M.holes), holeAt: +(0.4 + R() * 0.3).toFixed(2), holeSize: +(0.8 + R() * 0.5).toFixed(2), holeAxis: "front", holeGlow: rel && R() < 0.7 };
+  return g;
+}
+function crosses() { const R = rng(Math.floor(Math.random() * 1e9)), list = [];
+  for (let i = 0; i < 6; i++) { let g = JSON.parse(JSON.stringify(state.g)); const parts = ["foot", "body", "crown", "form", "att"].filter(() => R() < 0.5);
+    if (!parts.length) parts.push(["foot", "body", "crown"][Math.floor(R() * 3)]);
+    for (const p of parts) g = graft(g, donor, p);
+    if (R() < 0.5) g = mutate(g, R); list.push(g); }
+  return list; }
 function generate() {
   push();
   const tpl = document.querySelector("#tpl button[aria-pressed=true]")?.dataset.v || "lighthouse";
@@ -581,7 +722,7 @@ fetch("../../../packages/kit/data/creature-parts.json").then(r => r.json()).then
   const saved = store.get("g", null);
   state.g = saved && saved.base && saved.crown ? saved : JSON.parse(JSON.stringify(LIGHTHOUSE));
   $("name").value = store.get("name", "Alien Lighthouse");
-  syncControls(); render(); variations();
+  syncControls(); render(); variations(); setDonor(newGenome("gothic", 7));
   if (bridge) bridge.ready();
 }).catch(() => msg("The parts couldn't be loaded. Reload the page.", true));
 

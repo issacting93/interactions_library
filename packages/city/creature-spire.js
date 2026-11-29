@@ -60,7 +60,8 @@
   // bands:  terrace / drum bay zones, laid out again per-circumference at stand time
   // rails:  level lines -> circles      solids: occluder pieces {y0, y1, r0, r1}
   function layout(g) {
-    const L = { items: [], bands: [], rails: [], wraps: [], drops: [], solids: [], profiles: [], arches: [], planes: [], boxes: [], top: 0, reach: 0 };
+    const L = { items: [], bands: [], rails: [], wraps: [], drops: [], solids: [], profiles: [], arches: [], planes: [], boxes: [], feats: [], wall: null, top: 0, reach: 0 };
+    const feat = (o) => L.feats.push(o);   // wall features for SpireWall to build solid: courses, buttresses, pinnacles, windows, merlons (heights in Y-up sheet px)
     const Y = (ys) => GROUND - ys;
     // a curve in the elevation, x out from the axis: spun round it as k planes (both sides, so 2k around)
     const profile = (pts, k, w) => { L.profiles.push({ pts: pts.map(([x, ys]) => [x, Y(ys)]), k, w: w || 1 }); for (const [x, ys] of pts) { L.top = Math.max(L.top, Y(ys)); L.reach = Math.max(L.reach, Math.abs(x)); } };
@@ -93,6 +94,7 @@
       const h = g.base.h, cy = y - h / 2, fr = part(g.base.frieze[i % g.base.frieze.length], 'frieze');
       ring(y - h, half); ring(y, half, 1.3); ring(y - h + 4, half - 4, 0.6);
       solid(y, y - h, half);
+      feat({ t: 'course', y: GROUND - (y - h) - 2.5, r: half, out: 3, h: 5 }); feat({ t: 'course', y: GROUND - y + 3, r: half, out: 2, h: 6 });
       if (g.bays && g.bays.on) L.bands.push({ fam: 'base', lvl: i === 0 ? 'ground' : 'upper', yTop: GROUND - (y - h), yBot: GROUND - y, half, cornice: fr });
       else frieze('frieze', fr, cy + h * 0.06, half, h * 0.62);
       // the corner hook: four corners round the terrace instead of two
@@ -115,10 +117,14 @@
       profile([[wallFoot, y], [wallTop, shaftTop]], 4, 1.1);
       ring(y, wallFoot, 1.1); ring(shaftTop, wallTop + 5, 1.3); ring(shaftTop + 5, wallTop, 0.7);
       solid(y, shaftTop, wallFoot, wallTop);
+      L.wall = { y0: GROUND - y, y1: GROUND - shaftTop, r0: wallFoot, r1: wallTop };
+      feat({ t: 'course', y: GROUND - y + 6, out: 4.5, h: 12, plinth: true }); feat({ t: 'course', y: GROUND - shaftTop - 4, out: 5.5, h: 8 });
+      if (g.shaft.crenel) feat({ t: 'merlon', y: GROUND - shaftTop, r: wallTop + 5.5, h: 9, w: 7, d: 4 });
       const steps = clamp(g.shaft.steps || 0, 0, 4);
       for (let k = 0; k < steps; k++) {
         const t0 = k / steps * 0.72, t1 = (k + 1) / steps * 0.72, ya = y - shaftH * t0, yb = y - shaftH * t1, out = (steps - k) * 9;
         profile([[wallAt(ya), ya], [wallAt(ya) + out, ya], [wallAt(yb) + out, yb + 10], [wallAt(yb) + out - 9, yb], [wallAt(yb), yb]], 3, 0.9);
+        feat({ t: 'butt', pts: [[wallAt(ya) - 1, ya], [wallAt(ya) + out, ya], [wallAt(yb) + out, yb + 10], [wallAt(yb) + out - 9, yb], [wallAt(yb) - 1, yb]].map(([x, ys]) => [x, GROUND - ys]) });
       }
       const rows = clamp(g.shaft.lancets || 0, 0, 6);
       for (let r = 0; r < rows; r++) {
@@ -128,12 +134,14 @@
         const arch = [[-aw / 2, Y(yb)], [-aw / 2, Y(ys)], ...quad([-aw / 2, Y(ys)], [-aw / 2, Y(yb - hh + aw * 0.25)], [0, Y(yb - hh)], 4).slice(1), ...quad([0, Y(yb - hh)], [aw / 2, Y(yb - hh + aw * 0.25)], [aw / 2, Y(ys)], 4).slice(1), [aw / 2, Y(yb)]];
         const around = Math.max(3, Math.round(TAU * rw / bw));
         L.arches.push({ pts: arch, r: rw, n: around, w: 1 });
+        feat({ t: 'win', pts: arch, n: around, bar: !g.shaft.arcade, row: r });
         if (!g.shaft.arcade) L.arches.push({ pts: [[0, Y(yb)], [0, Y(yb - hh * 0.72)]], r: rw, n: around, w: 0.7 });
-        if (r < rows - 1) { const yr = y - shaftH * (r + 1) / rows; ring(yr, wallAt(yr) + 3, 0.7); }
+        if (r < rows - 1) { const yr = y - shaftH * (r + 1) / rows; ring(yr, wallAt(yr) + 3, 0.7); feat({ t: 'course', y: GROUND - yr, out: 3, h: 4 }); }
       }
       if (g.shaft.pinnacles) { const px = wallTop + 2, ph = clamp(shaftH * 0.14, 30, 70);
         profile([[px - 7, shaftTop], [px - 7, shaftTop - ph * 0.35], [px, shaftTop - ph], [px + 7, shaftTop - ph * 0.35], [px + 7, shaftTop]], 3, 1);
-        profile([[px - 7, shaftTop - ph * 0.35], [px + 7, shaftTop - ph * 0.35]], 3, 0.8); }
+        profile([[px - 7, shaftTop - ph * 0.35], [px + 7, shaftTop - ph * 0.35]], 3, 0.8);
+        feat({ t: 'pinn', r: px + 4, y: GROUND - shaftTop, h: ph, w: 6 }); }
       coreHalf = Math.max(coreHalf, wallTop);
     }
     // a gate: two posts on the terrace and beams across them. Not a round thing: a flat frame with depth.
@@ -191,16 +199,21 @@
       const bh = g.balc.half * (1 - g.balc.taper * t);
       if (g.balc.roof) {
         // an eaved roof: from the wall above it sweeps down and out, and turns up at the tip
-        const yy = g.balc.top ? shaftTop : by, wIn = (g.shaft.wall ? wallAt(yy - 28) : coreHalf) + 4, rise = clamp(bh * 0.2, 16, 44);
+        const yy = g.balc.top ? shaftTop : by, wIn = (g.shaft.wall ? wallAt(yy - 28) : coreHalf) + 4, rise = clamp(bh * 0.36, 22, 76);
         profile([...quad([wIn, yy - rise], [bh * 0.62, yy - rise * 0.25], [bh + 10, yy - rise * 0.5], 7), [bh + 2, yy + 1]], 6, 1.1);
         ring(yy - rise, wIn, 1.1); ring(yy - rise * 0.5, bh + 10, 1.3); ring(yy + 1, bh + 2, 1.2); ring(yy + 6, bh - 8, 0.7);
-        solid(yy + 1, yy - rise, bh + 2, wIn);
+        { const cv = quad([wIn, yy - rise], [bh * 0.62, yy - rise * 0.25], [bh + 10, yy - rise * 0.5], 7);
+          for (let q = 0; q < cv.length - 1; q++) solid(cv[q + 1][1] + 3, cv[q][1], cv[q + 1][0], cv[q][0]);   // the sweep, 3 px thick at each step
+          solid(yy + 1, yy - rise * 0.3, bh * 0.55, wIn);   // the soffit under it
+          feat({ t: 'course', y: GROUND - (yy - rise * 0.5) - 1, r: bh + 9, out: 2.5, h: 5 }); feat({ t: 'course', y: GROUND - (yy - rise), r: wIn - 3, out: 5, h: 6 }); }
         frieze('parapet', part(g.balc.frieze, 'frieze'), yy + 14, Math.min(bh - 12, (g.shaft.wall ? wallAt(yy + 14) : bh) - 4), 12);
         if (g.balc.top) y = Math.min(y, shaftTop - rise);
         continue;
       }
       ring(by, bh, 1.4); ring(by + 7, bh - 6, 0.8);
       solid(by + 7, by, bh - 2);
+      { const rw = g.shaft.wall ? wallAt(by + 30) : coreHalf; if (bh * 0.8 > rw + 4) solid(by + 7 + clamp((bh - rw) * 0.55, 8, 34), by + 7, rw, bh * 0.8);   // the deck stands on a corbel
+        feat({ t: 'course', y: GROUND - (by + 3.5), r: bh - 2, out: 2.5, h: 8 }); }
       frieze('parapet', part(g.balc.frieze, 'frieze'), by - 13, bh - 10, 20);
       const bead = part(g.balc.bead, 'bead');
       if (bead) L.drops.push({ y: GROUND - (by + 7), r: bh - 8, n: 38, len: 6, bead, s: clamp(14 / bead.w, 0.2, 0.6) });
@@ -227,18 +240,23 @@
       for (let i = 0; i < 5; i++) { const a0 = (i / 5) * Math.PI / 2, a1 = ((i + 1) / 5) * Math.PI / 2; solid(y0d - Hd * Math.sin(a0), y0d - Hd * Math.sin(a1), Rd * Math.cos(a0), Math.max(0.5, Rd * Math.cos(a1))); if (i && i < 4) ring(y0d - Hd * Math.sin(a0), Rd * Math.cos(a0), 0.6); }
       y -= Hd + 1;
     }
-    // neck
+    // neck: first a shoulder from whatever is below (wall, drum) in to the neck
+    { const below = g.dome && g.dome.on ? 0 : g.drums.n ? dh / 0.8 : (g.gate && g.gate.on) ? 0 : coreHalf, hasCrown = g.crown && (g.crown.lamp || g.crown.R > 20) && !g.crown.needle;
+      if (below > 30 && hasCrown) { const sh = clamp(below * 0.55, 12, 46); solid(y, y - sh * 0.45, below * 0.94, below * 0.62); solid(y - sh * 0.45, y - sh, below * 0.62, 24);
+        feat({ t: 'course', y: GROUND - (y - sh * 0.45), r: below * 0.62, out: 2.5, h: 4 }); y -= sh; L.shoulder = true; } }
     for (const id of g.neck || []) {
       const p = part(id, 'lamp'); if (!p) continue;
       const s = clamp(40 / Math.max(p.w, 1), 0.6, 1.2), hh = p.h * s;
       put('neck', p, AX, y - hh / 2 + 4, s, 0);
-      solid(y + 4, y + 4 - hh * 0.85, p.w * s / 2 * 0.8);
+      solid(y + 4, y + 4 - hh * 0.85, Math.max(p.w * s / 2 * 0.8, 18));
       y -= hh * 0.85;
     }
     // crown
     const c = g.crown, R = c.R, lampP = part(c.lamp, 'lamp');
     const lampS = lampP ? clamp(Math.min(Math.max(R, 45) * 0.85, 105) / Math.max(lampP.h, lampP.w * 0.8), 0.5, 1.4) : 1;
     const cy = y - Math.max(R * 0.85, lampP ? lampP.h * lampS * 0.5 : 30);
+    if (lampP && !c.needle && !(g.gate && g.gate.on) && (R > 20 || c.n > 0)) { const br = clamp(Math.max(R, 50) * 0.42, 24, 60);
+      solid(y + 3, y - 5, 18, br * 0.7); solid(y - 5, y - 11, br * 0.7, br); feat({ t: 'course', y: GROUND - (y - 11), r: br, out: 2.5, h: 4 }); }
     const hp = R > 20 ? part(c.halo, 'halo') : null;
     if (hp) {
       put('halo', hp, AX, cy, 2 * R / hp.w, 0);
@@ -407,7 +425,7 @@
 
     const occluder = lathe(L.solids, opts.inset == null ? 0.96 : opts.inset, u, opts.occluderSegments || 40, L.boxes, opts.occluderRows || 0);
     const positions = new Float32Array(pos), colors = new Float32Array(col);
-    const out = { lines: { positions, colors }, occluder, top: L.top * u, reach: L.reach * u, crownY: L.crownY * u,
+    const out = { feats: L.feats, wall: L.wall, unit: u, lines: { positions, colors }, occluder, top: L.top * u, reach: L.reach * u, crownY: L.crownY * u,
       stats: { segments: positions.length / 6, items: L.items.length, bands: L.bands.length, rails: L.rails.length } };
     if (SK) out.solid = SK.finish();
     return out;

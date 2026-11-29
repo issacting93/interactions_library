@@ -70,6 +70,14 @@ const CHECKS = [
     assert(/\d+ of \d+/.test(info.kit), `kit species not listed (${JSON.stringify(info.kit)})`);
     assert(info.drawn, "no building drawn on the stage");
     assert(info.kitUtils === "function", "ForgeKit not loaded");
+    // Tower Forge: the 3D view beside the drawing builds the same genome, with the form gene and attachments on
+    const f3 = () => page.frames().find((fr) => fr.url().includes("tower3d.html"));
+    const built = async () => { for (let i = 0; i < 120; i++) { const fr = f3(); const t = fr ? await fr.evaluate(() => document.getElementById("info")?.textContent || "").catch(() => "") : ""; if (/triangles/.test(t)) return t; await wait(page, 500); } return ""; };
+    assert(await built(), "the 3D view did not build a tower");
+    await f3().evaluate(() => { document.getElementById("info").textContent = ""; });
+    await page.evaluate(() => document.querySelector('#moodRoll button[data-v="relic"]').click());
+    const t2 = await built(); assert(t2, "the 3D view did not rebuild after a mood roll");
+    assert(await page.evaluate(() => { const g = window.SpireForgeApp.genome; return !!(g.form && g.att); }), "the rolled genome has no form or attachment genes");
   }],
   ["data-paths", async ({ page, url }) => {
     // every page that reads the shared data must find it: no 404 for a json or svg it asks for
