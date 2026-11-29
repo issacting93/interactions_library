@@ -402,7 +402,7 @@ The six orders are Spinata (spines), Cruciata (crosses), Alata (wings), Falcata 
 | Kit page, and the sheet lists in Compose, Rig and Attach | Families listed under their order |
 | The tank (Cybernetic Ecology, The Maw) | Species chips and the info line show family and order |
 | Maw Forge | Lists creatures by name, in classification order |
-| `creatures-by-family.svg`, `exports/all-creatures.svg` | Every creature drawn in bands by order and family (`export-all-svg.py`) |
+| `creatures-by-family.svg` (repo root) | Every creature drawn in bands by order and family (`export-all-svg.py`) |
 
 **Rules**
 

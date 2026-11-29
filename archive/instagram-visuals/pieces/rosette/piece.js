@@ -17,7 +17,7 @@ const BD_LABELS = ['SENSE', 'MOTION', 'STRUCTURE', 'RHYTHM', 'SPACE', 'SIGNAL', 
 // node glyphs: each label's first two letters, set in Stray Robotalk instead of a drawn icon
 const BD_GLYPHS = BD_LABELS.map(l => l.slice(0, 2));
 
-/* ── GRAPHITE HALO (source/Graphite Halo (1).html) ──
+/* ── GRAPHITE HALO (../../../../library/components/generative/graphite-halo/graphite-halo.html) ──
    Cloud contours: isolines of a domain-warped simplex field masked to a ring band, traced with
    marching squares and inked as pencil (pressure buckets + a soft halo stroke). Animated like the
    source: the field morphs (z += .12/s), the cloud mass orbits (spin .35 rad per unit z) and the
