@@ -26,7 +26,7 @@ async def main():
         await pg.screenshot(path=OUT + "/op-0-bodies.png")
         await pg.evaluate("document.getElementById('gallery').remove()")
         # a day, ended at dusk with samples: they are banked
-        await pg.click("#start"); await pg.wait_for_timeout(400)
+        await pg.click("#start"); await pg.wait_for_timeout(400); await pg.evaluate("__fp.snapCam(true)"); await pg.wait_for_timeout(2500)
         await pg.evaluate("() => { __fp.G.samples = 9; __fp.endDay('dusk'); }")
         print("bank after dusk with 9 samples:", await pg.evaluate("__fp.guide.bank"))
         await pg.screenshot(path=OUT + "/op-1-dusk.png")
@@ -34,7 +34,7 @@ async def main():
         await pg.screenshot(path=OUT + "/op-2-title.png")
         await pg.click('#unlockList [data-build="cell"]'); await pg.wait_for_timeout(200)
         print("built on the title:", await pg.evaluate("[Object.keys(__fp.guide.built), __fp.guide.bank]"))
-        await pg.click("#start"); await pg.wait_for_timeout(400)
+        await pg.click("#start"); await pg.wait_for_timeout(400); await pg.evaluate("__fp.snapCam(true)"); await pg.wait_for_timeout(2500)
         print("day 2 energy (36 + 6):", await pg.evaluate("__fp.G.energy"))
         # in the day: tap the landing site, build the mast
         await pg.evaluate("__fp.guide.bank = 40")
@@ -58,7 +58,7 @@ async def main():
         await pg.screenshot(path=OUT + "/op-4-awake.png")
         await pg.evaluate("__fp.endDay('lost')"); await pg.wait_for_timeout(300)
         await pg.screenshot(path=OUT + "/op-5-end.png")
-        await pg.click("#again"); await pg.click("#start"); await pg.wait_for_timeout(300)
+        await pg.click("#again"); await pg.click("#start"); await pg.wait_for_timeout(300); await pg.evaluate("__fp.snapCam(true)"); await pg.wait_for_timeout(2500); await pg.evaluate("__fp.snapCam(true)"); await pg.wait_for_timeout(2500)
         await pg.click('[data-tool="log"]'); await pg.wait_for_timeout(300)
         await pg.evaluate("document.getElementById('logSheet').scrollTop = 330")
         await pg.screenshot(path=OUT + "/op-6-codex.png")

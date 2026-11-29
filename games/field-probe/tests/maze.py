@@ -21,7 +21,7 @@ async def main():
         await pg.evaluate("localStorage.removeItem('field-probe-maze-v1')")
         print("kit parts:", await pg.evaluate("__fp.KIT ? __fp.KIT.parts.length : null"))
         await pg.screenshot(path=OUT + "/mz-0-title.png")
-        await pg.click("#start"); await pg.wait_for_timeout(600)
+        await pg.click("#start"); await pg.wait_for_timeout(600); await pg.evaluate("__fp.snapCam(true)"); await pg.wait_for_timeout(2500)
         print("start", json.dumps(await pg.evaluate(ST)))
         await pg.screenshot(path=OUT + "/mz-1-start.png")
         # tap a + (the cell north of the landing site) and take the first seed

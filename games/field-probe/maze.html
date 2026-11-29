@@ -45,7 +45,11 @@ button:focus-visible { outline: 1px solid var(--t8-accent); outline-offset: 2px;
 .res small { display: block; font-family: var(--t8-ui); font-size: 8px; letter-spacing: .24em; color: var(--t8-ink-2); margin-bottom: 4px; }
 
 /* the ticker of what probes witnessed */
-#tick { position: fixed; z-index: 4; left: 16px; right: 16px; top: calc(var(--safe-t) + 74px); font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--t8-ink-2); pointer-events: none; }
+#mini { position: fixed; z-index: 4; right: 10px; top: calc(var(--safe-t) + 70px); width: 164px; }
+#mini canvas { position: static; display: block; width: 164px; height: 132px; touch-action: none; background: rgba(22,22,24,.82); border: 1px solid var(--t8-line-2); border-radius: 12px; }
+#mini button { position: absolute; right: 4px; bottom: 4px; min-width: 44px; height: 44px; padding: 0 8px; font-size: 9px; letter-spacing: .2em; color: var(--t8-ink-2); border: 1px solid var(--t8-line-3); border-radius: 10px; background: var(--t8-ground); }
+#mini button.on { background: var(--t8-accent); color: var(--t8-on-signal); border-color: var(--t8-accent); }
+#tick { position: fixed; z-index: 4; left: 16px; right: 184px; top: calc(var(--safe-t) + 74px); font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--t8-ink-2); pointer-events: none; }
 #tick div { padding: 3px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #tick div:first-child { color: var(--t8-ink); }
 #hint { position: fixed; z-index: 4; left: 16px; right: 16px; bottom: calc(var(--safe-b) + 92px); text-align: center; font-size: 10px; letter-spacing: .2em; text-transform: uppercase; color: var(--t8-ink-2); pointer-events: none; }
@@ -148,6 +152,7 @@ button:focus-visible { outline: 1px solid var(--t8-accent); outline-offset: 2px;
 <div id="loading">LOADING THE TANK</div>
 <canvas id="gl"></canvas>
 <canvas id="ov"></canvas>
+<div id="mini" hidden><canvas id="miniC" aria-label="Map of the maze. Tap a sector to look at it."></canvas><button id="miniFull" aria-label="Show the whole maze or one sector">FULL</button></div>
 
 <header id="top">
   <div class="time"><small id="dayLbl">DAY 01</small><span id="clock">00:00</span></div>
@@ -220,9 +225,10 @@ const ES = window.EcologySpecies;
 /* ---------- tuning ---------- */
 const T = {
   count: 240,
-  cols: 4, rows: 6, cell: 480,   // the maze: 4 x 6 tiles of 480 tank units on an upright screen, 6 x 4 on a wide one (set each day)
+  cols: 4, rows: 6, cell: 640, viewTiles: 1.7,   // a sector is 640 across; the view holds one and a strip of its neighbours
+    // the maze: 4 x 6 tiles of 480 tank units on an upright screen, 6 x 4 on a wide one (set each day)
   energy: 36,                   // a day's budget: there is no more unless you earn it
-  probeCost: 1, probeSlots: 3, probeR: 240,
+  probeCost: 1, probeSlots: 3, probeR: 460,   // a probe hears its whole tile: a pulse runs out to the corners and stops at the walls
   claimCost: 3, wrongHit: 10, sealGain: 5, tagGain: 1,
   diveTime: 20, diveR: 220,
   omenChance: 0.55,             // a new tile carries an omen this often
@@ -256,6 +262,47 @@ const BIOMES = {
   spire:   { name: "SPIRE FIELD",   pool: ["eye-wing", "halo-eyed-seraph", "ophan-halo-monarch", "ringed-lance-swift", "wisp"] },
 };
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];   // N E S W
+const DOOR = [0.3, 0.7];   // where a door's gap sits along its wall
+/* A habitat's ground, as a survey would draw it: contour lines of a small height field, shaped by what kind of place the tile is.
+   A trench is one deep basin, a reef a scatter of mounds, a thicket long ridges, a drift streaks along a current, a spire field a few
+   sharp peaks, a shoal a nearly flat bed. Returned as levels, each a flat list of segments (x1, y1, x2, y2 ...) in the tile's 0..1
+   space; `lv` is the level's height, which the isometric map lifts. Made once, at planting, from the tile's own seed. */
+function makeDeco(biome, seed) {
+  if (biome === "landing") return [];
+  const R = window.ForgeKit.rng(seed), N = 30, r = (a, b) => a + R() * (b - a);
+  // value noise on a small lattice
+  const L = 9, lat = Array.from({ length: (L + 1) * (L + 1) }, () => R());
+  const noise = (x, y) => { x = Math.max(0, Math.min(L - 0.001, x)); y = Math.max(0, Math.min(L - 0.001, y)); const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy), at = (a, b) => lat[a + b * (L + 1)];
+    return (at(xi, yi) * (1 - sx) + at(xi + 1, yi) * sx) * (1 - sy) + (at(xi, yi + 1) * (1 - sx) + at(xi + 1, yi + 1) * sx) * sy; };
+  const bumps = (n, w0, w1, h0, h1) => Array.from({ length: n }, () => ({ x: r(0.12, 0.88), y: r(0.14, 0.88), w: r(w0, w1), h: r(h0, h1) }));
+  const gauss = (B, x, y) => { let v = 0; for (const b of B) { const d = ((x - b.x) ** 2 + (y - b.y) ** 2) / (b.w * b.w); if (d < 9) v += b.h * Math.exp(-d); } return v; };
+  let f, levels;
+  if (biome === "trench") { const B = [{ x: r(0.4, 0.6), y: r(0.4, 0.6), w: r(0.26, 0.32), h: 1 }]; f = (x, y) => gauss(B, x, y) + 0.22 * noise(x * 5, y * 5); levels = [0.25, 0.42, 0.6, 0.78, 0.96]; }
+  else if (biome === "reef") { const B = bumps(11, 0.05, 0.1, 0.6, 1); f = (x, y) => gauss(B, x, y); levels = [0.3, 0.62]; }
+  else if (biome === "thicket") { f = (x, y) => noise(x * 8.5, y * 2.2) * 0.75 + noise(x * 4 + 3, y * 1.2 + 2) * 0.25; levels = [0.42, 0.58, 0.72]; }
+  else if (biome === "drift") { const a = r(0.35, 0.6), ca = Math.cos(a), sa = Math.sin(a); f = (x, y) => { const u = x * ca + y * sa, v = -x * sa + y * ca; return noise(u * 1.6 + 2, v * 8 + 4) * 0.7 + noise(u * 3 + 1, v * 5 + 3) * 0.3; }; levels = [0.4, 0.6]; }
+  else if (biome === "spire") { const B = bumps(5, 0.045, 0.075, 0.9, 1.2); f = (x, y) => gauss(B, x, y) + 0.12 * noise(x * 3, y * 3); levels = [0.22, 0.45, 0.7, 0.95]; }
+  else { f = (x, y) => noise(x * 3, y * 3) * 0.8 + noise(x * 6 + 2, y * 6 + 1) * 0.2; levels = [0.38, 0.62]; }   // shoal: a gentle bed
+  // sample inside a margin (the walls stay clear), then marching squares at each level
+  const M = 0.06, at = (i) => M + (1 - 2 * M) * i / N, h = new Float32Array((N + 1) * (N + 1));
+  for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) { const e = Math.min(i, j, N - i, N - j) / 3; h[i + j * (N + 1)] = f(at(i), at(j)) * Math.min(1, e); }   // fall to nothing at the margin, so every line closes
+  const out = [];
+  levels.forEach((lv, li) => {
+    const seg = [];
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const a = h[i + j * (N + 1)], b = h[i + 1 + j * (N + 1)], c = h[i + 1 + (j + 1) * (N + 1)], d = h[i + (j + 1) * (N + 1)];
+      const k = (a > lv ? 1 : 0) | (b > lv ? 2 : 0) | (c > lv ? 4 : 0) | (d > lv ? 8 : 0); if (k === 0 || k === 15) continue;
+      const T0 = [at(i) + (at(i + 1) - at(i)) * (lv - a) / (b - a || 1e-9), at(j)], R0 = [at(i + 1), at(j) + (at(j + 1) - at(j)) * (lv - b) / (c - b || 1e-9)],
+        B0 = [at(i) + (at(i + 1) - at(i)) * (lv - d) / (c - d || 1e-9), at(j + 1)], L0 = [at(i), at(j) + (at(j + 1) - at(j)) * (lv - a) / (d - a || 1e-9)];
+      const add = (p, q) => seg.push(p[0], p[1], q[0], q[1]);
+      if (k === 1 || k === 14) add(L0, T0); else if (k === 2 || k === 13) add(T0, R0); else if (k === 4 || k === 11) add(R0, B0); else if (k === 8 || k === 7) add(B0, L0);
+      else if (k === 3 || k === 12) add(L0, R0); else if (k === 6 || k === 9) add(T0, B0); else if (k === 5) { add(L0, T0); add(R0, B0); } else { add(T0, R0); add(B0, L0); }
+    }
+    if (seg.length) out.push({ lv: (li + 1) / levels.length * (biome === "trench" ? -1 : 1), seg });
+  });
+  return out;
+}
+
 const cellName = (c, r) => "ABCDEF"[c] + (r + 1);
 
 /* ---------- the codex (lasts between days): the maze resets, what you understand does not ---------- */
@@ -329,7 +376,14 @@ addEventListener("resize", resize); resize();
 /* ---------- state ---------- */
 let sim = null, diet = null, G = null;   // G: the run
 const cfg = { species: "mixed", beh: "on", dz: 0.8, flow: "free", swirl: 1.2, vradius: 0.8, count: T.count, size: 70, sep: 2.4, align: 1, coh: 0.8, speed: 1, wiggle: 0.03, flex: 18, bank: 0.6, ptr: "ignore" };
-const baseZoom = () => 1;   // the whole maze in frame
+// The view: one sector (G.view is the point looked at), or the whole maze when the map is set to FULL.
+function baseZoom() {
+  if (!G || !G.view || ui.full) return 1;
+  const W = sim.bounds.w, H = sim.bounds.h, aspect = glC.width / Math.max(1, glC.height), fitH = Math.max(H, W / aspect);
+  return Math.max(1, fitH * Math.min(1, aspect) / (T.viewTiles * T.cell));
+}
+function lookAt(x, y) { const W = sim.bounds.w, H = sim.bounds.h; G.view = { x: Math.max(0, Math.min(W, x)), y: Math.max(0, Math.min(H, y)) }; miniDirty = true; }
+let miniDirty = true;
 const cam = { zoom: 1, panX: 0, panY: 0, z: null, tilt: 8, yaw: 0, fc: null, fyaw: 0, ftilt: null, fdist: null, w: 0 };
 const ease = (v, target, k) => (v == null ? target : v + (target - v) * k);
 const DEG = Math.PI / 180;
@@ -363,7 +417,8 @@ function updateCam(dt) {
   // back above the tank: every part eases home (the turn the short way round)
   if (cam.fc) cam.fc = null;
   const k = Math.min(1, dt * 2.4), z0 = TD * 0.45;
-  cam.panX = ease(cam.panX, 0, k); cam.panY = ease(cam.panY, 0, k); cam.z = ease(cam.z == null ? z0 : cam.z, z0, k);
+  const vw = G && G.view && !ui.full ? G.view : { x: W / 2, y: H / 2 };
+  cam.panX = ease(cam.panX, vw.x - W / 2, k); cam.panY = ease(cam.panY, vw.y - H / 2, k); cam.z = ease(cam.z == null ? z0 : cam.z, z0, k);
   cam.tilt = ease(cam.tilt, 8, k); cam.zoom = ease(cam.zoom, baseZoom(), k);
   const dyaw = ((0 - cam.yaw) % 360 + 540) % 360 - 180; cam.yaw += dyaw * k;
 }
@@ -404,6 +459,7 @@ function newDay() {
   sim.hooks.onMeal = (a, b) => { if (prevMeal) prevMeal(a, b); witnessMeal(a, b); };
   SP().forEach((x, i) => { if (guide.species[x.key]) G.tagged.add(i); });
   G.home = grow(Math.floor((T.cols - 1) / 2), Math.floor(T.rows / 2), { biome: "landing", doors: [true, true, true, true] }, true);
+  lookAt(...centre(G.home));
   DIAL.rings = null; ui.logOpen = false; for (const id of [...SHEETS, "end"]) $(id).hidden = true;
   if (has("mast")) raiseMast();
   say("DAY " + String(G.day).padStart(2, "0") + " · THE MAZE HAS RESET · " + G.energy + " ENERGY");
@@ -414,7 +470,7 @@ function residents(biome) {
   return pool.map((sp) => ({ sp, n: Math.max(2, Math.min(7, Math.round(Math.sqrt(ES.ECO[SP()[sp].key].pop || 4)) + 1)) }));
 }
 function grow(c, r, seed, quiet) {
-  const t = { c, r, biome: seed.biome, doors: seed.doors.slice(), res: residents(seed.biome), omen: null, tower: null };
+  const t = { c, r, biome: seed.biome, doors: seed.doors.slice(), res: residents(seed.biome), omen: null, tower: null, deco: makeDeco(seed.biome, (G.seed + c * 131 + r * 977) >>> 0) };
   G.tiles[c + r * T.cols] = t;
   for (const q of t.res) for (let k = 0; k < q.n; k++) EcologySim.spawnAt(sim, q.sp, (c + 0.15 + Math.random() * 0.7) * T.cell, (r + 0.15 + Math.random() * 0.7) * T.cell, 0.2 + Math.random() * 0.6);
   // the tank's standing numbers follow the maze, so what dies is born again in its own tiles
@@ -430,9 +486,12 @@ function open(t, d) { const o = tileAt(t.c + DIRS[d][0], t.r + DIRS[d][1]); retu
 function walls() {
   const list = [], seen = new Set(), S = T.cell;
   for (const t of G.tiles) if (t) for (let d = 0; d < 4; d++) {
-    if (open(t, d)) continue;
     const x0 = (t.c + (d === 1 ? 1 : 0)) * S, y0 = (t.r + (d === 2 ? 1 : 0)) * S, x1 = (t.c + (d === 3 ? 0 : 1)) * S, y1 = (t.r + (d === 0 ? 0 : 1)) * S, k = [x0, y0, x1, y1].join();
-    if (!seen.has(k)) { seen.add(k); list.push({ x0, y0, x1, y1, r: 10, zTop: 0 }); }
+    if (seen.has(k)) continue; seen.add(k);
+    if (!open(t, d)) { list.push({ x0, y0, x1, y1, r: 10, zTop: 0 }); continue; }
+    // a door: the wall stands either side of it, so what passes between tiles passes through the gap
+    const ax = x0 + (x1 - x0) * DOOR[0], ay = y0 + (y1 - y0) * DOOR[0], bx = x0 + (x1 - x0) * DOOR[1], by = y0 + (y1 - y0) * DOOR[1];
+    list.push({ x0, y0, x1: ax, y1: ay, r: 10, zTop: 0 }, { x0: bx, y0: by, x1, y1, r: 10, zTop: 0 });
   }
   EcologySim.setSolids(sim, list);
 }
@@ -470,7 +529,7 @@ function plant(c, r, k) {
   G.energy -= cost; G.freeSeed = false; delete G.offers[c + "," + r];
   const t = grow(c, r, seed);
   say("PLANTED · " + BIOMES[seed.biome].name + " AT " + cellName(c, r) + (t.tower ? " · A TOWER STANDS IN IT" : ""));
-  $("draftSheet").hidden = true;
+  $("draftSheet").hidden = true; lookAt(...centre(t));
   return true;
 }
 
@@ -487,7 +546,7 @@ function stepReveal() {
   for (const t of G.tiles) {
     if (!t || !((t.omen && !t.omen.seen) || (t.tower && !t.tower.seen))) continue;
     const [x, y] = centre(t);
-    const heard = G.probes.some((p) => p.type === "census" && Math.hypot(p.x - x, p.y - y) < p.r) || G.pulses.some((pl) => { const d = Math.hypot(pl.x - x, pl.y - y); return d < pl.r && pulseR(pl) >= d; });
+    const heard = G.probes.some((p) => p.type === "census" && inTile(p, x, y)) || G.pulses.some((pl) => inTile(pl, x, y));
     if (!heard) continue;
     if (t.omen && !t.omen.seen) { t.omen.seen = true; const known = guide.ancients[t.omen.lin].omens[t.omen.name]; say("OMEN · " + t.omen.name + " AT " + cellName(t.c, t.r) + (known ? " · " + LINEAGES[t.omen.lin].name + "'S SIGN" : " · UNKNOWN SIGN")); }
     if (t.tower && !t.tower.seen) { t.tower.seen = true; say("TOWER AT " + cellName(t.c, t.r) + " · ITS CARVINGS CAN BE READ · TAP IT"); }
@@ -583,7 +642,8 @@ function thumb(rawIdx, w, h, upright) {
 }
 
 /* ---------- probes and witnessing ---------- */
-const inProbe = (x, y, type) => G.probes.some((p) => (!type || p.type === type) && Math.hypot(x - p.x, y - p.y) < p.r);
+const inTile = (p, x, y) => Math.abs(x - p.x) < T.cell / 2 && Math.abs(y - p.y) < T.cell / 2;   // a probe (or a pulse) covers the tile it stands in, wall to wall
+const inProbe = (x, y, type) => G.probes.some((p) => (!type || p.type === type) && inTile(p, x, y));
 const inDive = (x, y) => G.dive && G.dive.f && Math.hypot(x - G.dive.f.x, y - G.dive.f.y) < T.diveR;
 function witnessMeal(a, b) {
   if (!G || G.over || !a || !b) return;
@@ -613,8 +673,8 @@ function stepPulses() {
   for (const pl of G.pulses) {
     const r = pulseR(pl); if (r <= pl.last) continue;
     // everything the wavefront crossed since the last step: touched now (cloaked or not; sound finds what light does not)
-    for (const f of sim.fish) { if (f.dead || f.hidden) continue; const d = Math.hypot(f.x - pl.x, f.y - pl.y); if (d >= pl.last - 2 && d < r) G.pinged.set(f, G.t); }
-    if (G.maw) { const d = Math.hypot(G.maw.f.x - pl.x, G.maw.f.y - pl.y); if (d >= pl.last - 2 && d < r + T.ancientLen * 0.3) G.maw.seenT = G.t; }
+    for (const f of sim.fish) { if (f.dead || f.hidden || !inTile(pl, f.x, f.y)) continue; const d = Math.hypot(f.x - pl.x, f.y - pl.y); if (d >= pl.last - 2 && d < r) G.pinged.set(f, G.t); }
+    if (G.maw) { const d = Math.hypot(G.maw.f.x - pl.x, G.maw.f.y - pl.y); if (d >= pl.last - 2 && d < r + T.ancientLen * 0.3 && Math.abs(G.maw.f.x - pl.x) < T.cell / 2 + T.ancientLen * 0.3 && Math.abs(G.maw.f.y - pl.y) < T.cell / 2 + T.ancientLen * 0.3) G.maw.seenT = G.t; }
     pl.last = r;
   }
   G.pulses = G.pulses.filter((pl) => pulseLit(pl) > 0);
@@ -644,7 +704,7 @@ function drawEcho(esim, time, opt) {
 }
 
 /* ---------- tools ---------- */
-const ui = { logOpen: false, claimSp: null, claimKind: null };
+const ui = { logOpen: false, claimSp: null, claimKind: null, full: false };
 function setMode(m) {
   G.mode = G.mode === m ? null : m;
   document.querySelectorAll(".tool").forEach((b) => b.classList.toggle("on", b.dataset.tool === G.mode));
@@ -682,7 +742,7 @@ function toTank(sx, sy, zd) {   // a point on the screen to the tank, at depth z
   const a = un(-1), b = un(1), t = (zd - a[2]) / ((b[2] - a[2]) || 1e-6);
   return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 }
-ov.addEventListener("pointerdown", (e) => {
+function tapAt(e) {
   if (!G || G.over || G.dive) return;
   const sx = e.clientX, sy = e.clientY, p = toTank(sx, sy, depth() * 0.45);
   const c = p ? Math.floor(p[0] / T.cell) : -1, r = p ? Math.floor(p[1] / T.cell) : -1, t = tileAt(c, r);
@@ -714,8 +774,24 @@ ov.addEventListener("pointerdown", (e) => {
   if (t && t.tower && t.tower.seen) { openTower(t); return; }
   if (t && t === G.home) { openOutpost(); return; }
   const fr = !t && frontier().find((f) => f.c === c && f.r === r);
-  if (fr) openDraft(fr);
-});
+  if (fr) { openDraft(fr); return; }
+  if (t) lookAt(...centre(t));   // a plain tap on a sector brings it to the middle
+}
+// a press that moves is a drag: it slides the view across the maze. One that does not is a tap.
+{
+  let press = null;
+  ov.addEventListener("pointerdown", (e) => { press = { x: e.clientX, y: e.clientY, moved: false, id: e.pointerId }; try { ov.setPointerCapture(e.pointerId); } catch (_) {} });
+  ov.addEventListener("pointermove", (e) => {
+    if (!press || press.id !== e.pointerId || !G || G.over || G.dive || ui.full) return;
+    const dx = e.clientX - press.x, dy = e.clientY - press.y;
+    if (!press.moved && Math.hypot(dx, dy) < 8) return;
+    const a = toTank(press.x, press.y, depth() * 0.45), b = toTank(e.clientX, e.clientY, depth() * 0.45);
+    press.moved = true; press.x = e.clientX; press.y = e.clientY;
+    if (a && b) { lookAt(G.view.x - (b[0] - a[0]), G.view.y - (b[1] - a[1])); cam.panX = G.view.x - sim.bounds.w / 2; cam.panY = G.view.y - sim.bounds.h / 2; }
+  });
+  const up = (e) => { const p = press; press = null; if (p && !p.moved && e.type === "pointerup") tapAt(e); };
+  ov.addEventListener("pointerup", up); ov.addEventListener("pointercancel", up);
+}
 function tag(sp, f) {
   G.tagged.add(sp);
   const fresh = !G.sampled.has(sp); if (fresh) { G.sampled.add(sp); G.samples++; G.energy += T.tagGain; }
@@ -1011,6 +1087,7 @@ function wake() {
   ancientArt(lin);
   G.maw = { f, lin, def, x: f.x, y: f.y, t0: G.t, eaten: 0, leaving: false, ang: Math.random() * 6.28, think: 0, tx: W / 2, ty: H / 2, drainT: 0 }; G.woke = lin;
   guide.ancients[lin].woke++; saveGuide();
+  miniDirty = true;
   say(home ? "THE TOWER AT " + cellName(home.c, home.r) + " HAS CRACKED · SOMETHING IS OUT" : "SOMETHING HAS WOKEN IN THE UNMAPPED DARK");
 }
 function stepMaw(dt) {
@@ -1127,9 +1204,81 @@ function ringPts(x, y, r, z) {   // a tank-space circle at depth z, as points on
   const out = []; for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2, q = project(x + Math.cos(a) * r, y + Math.sin(a) * r, z); if (!q) return null; out.push(q); } return out;
 }
 function ringPath(pts) { ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); ctx.closePath(); }
+// a tile's square on the screen (the tile centred at x, y), drawn in by `inset` tank units
+function tileQuad(x, y, inset) { const h = T.cell / 2 - (inset || 0), z = depth() * 0.45, q = [[-h, -h], [h, -h], [h, h], [-h, h]].map(([dx, dy]) => project(x + dx, y + dy, z)); return q.every(Boolean) ? q : null; }
 function ringAt(x, y, r) {   // a tank-space circle on the screen: centre and radius in px
   const zd = depth() * 0.45, c = project(x, y, zd), e = project(x + r, y, zd);
   return c && e ? [c[0], c[1], Math.hypot(e[0] - c[0], e[1] - c[1])] : null;
+}
+/* The outpost, drawn in the landing tile as a plan of what stands there: a pad, and around it each module that has been built.
+   (px, py) is its centre in the tank; sizes are in tank units, so it keeps its place in the tile at any zoom. */
+function drawOutpost(P, px, py) {
+  const poly = (pts, close) => { let on = false; for (let i = 0; i < pts.length; i += 2) { const v = P(px + pts[i], py + pts[i + 1]); if (!v) return; on ? ctx.lineTo(v[0], v[1]) : ctx.moveTo(v[0], v[1]); on = true; } if (close) ctx.closePath(); };
+  const ngon = (cx, cy, r, n, rot = 0, a0 = 0, a1 = 6.283) => { const p = []; for (let i = 0; i <= n; i++) { const a = rot + a0 + (a1 - a0) * i / n; p.push(cx + Math.cos(a) * r, cy + Math.sin(a) * r); } return p; };
+  ctx.save(); ctx.strokeStyle = COL.ink; ctx.lineWidth = 1.3; ctx.setLineDash([]);
+  ctx.beginPath(); poly(ngon(0, 0, 58, 6, Math.PI / 6), true); ctx.stroke();                                           // the pad
+  ctx.globalAlpha = 0.55; ctx.lineWidth = 1; ctx.beginPath(); poly(ngon(0, 0, 42, 6, Math.PI / 6), true); poly([-16, 0, 16, 0]); poly([0, -16, 0, 16]); ctx.stroke(); ctx.globalAlpha = 1;
+  ctx.lineWidth = 1.2; ctx.beginPath();
+  if (has("cell")) { for (let k = 0; k < 3; k++) poly([-128, -34 + k * 26, -92, -34 + k * 26, -92, -16 + k * 26, -128, -16 + k * 26], true); poly([-92, 1, -58, 1]); }   // three cells, wired to the pad
+  if (has("vault")) { poly(ngon(108, 16, 26, 10, 0, Math.PI, 2 * Math.PI)); poly([78, 16, 138, 16]); poly([58, 8, 82, 16]); poly([100, 6, 116, 6]); }                 // a low dome
+  if (has("mast")) { poly([0, -58, 0, -168]); for (let k = 0; k < 3; k++) poly([-12 + k * 3, -92 - k * 24, 12 - k * 3, -92 - k * 24]); poly(ngon(0, -168, 20, 8, 0, -2.3, -0.84)); poly(ngon(0, -168, 34, 8, 0, -2.3, -0.84)); }   // a mast, listening
+  if (has("rack")) { for (let k = 0; k < 4; k++) poly(ngon(-36 + k * 24, 96, 8, 8), true); poly([-48, 110, 48, 110]); poly([0, 58, 0, 88]); }                         // four probes racked
+  if (has("archive")) { poly([-128, 64, -88, 64, -88, 112, -128, 112], true); for (let k = 0; k < 3; k++) poly([-120, 76 + k * 12, -96, 76 + k * 12]); poly([-88, 74, -50, 30]); }   // shelves of rubbings
+  ctx.stroke();
+  if (has("ward")) { ctx.setLineDash([3, 6]); ctx.globalAlpha = 0.7; ctx.beginPath(); poly(ngon(0, 0, 140, 40), true); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; }   // the ward ring, at the reach it guards
+  const lab = P(px, py + 78 + (has("rack") ? 46 : 0)); if (lab) { ctx.fillStyle = COL.ink2; ctx.textAlign = "center"; ctx.fillText("OUTPOST", lab[0], lab[1]); ctx.textAlign = "start"; }
+  ctx.restore();
+}
+/* The map: the whole maze as an isometric plate, the way a survey table would show it. Each grown sector is a diamond with its
+   terrain's contours lifted by their height; towers stand up from it; the cells a seed can go are dashed; the sector in view is
+   bracketed in amber. Tap a sector to look at it. Redrawn a few times a second, not every frame. */
+const MINI = { w: 164, h: 132, a: 0, ox: 0, oy: 0 };
+function miniXY(u, v, lift) { return [MINI.ox + (u - v) * MINI.a, MINI.oy + (u + v) * MINI.a * 0.5 - (lift || 0)]; }
+function drawMini() {
+  const cv = $("miniC"), k = Math.min(2, window.devicePixelRatio || 1);
+  if (cv.width !== MINI.w * k) { cv.width = MINI.w * k; cv.height = MINI.h * k; }
+  const c = cv.getContext("2d"); c.setTransform(k, 0, 0, k, 0, 0); c.clearRect(0, 0, MINI.w, MINI.h);
+  const C = T.cols, Rw = T.rows; MINI.a = Math.min((MINI.w - 16) / (C + Rw), (MINI.h - 34) * 2 / (C + Rw)); MINI.ox = MINI.w / 2 + (Rw - C) * MINI.a / 2; MINI.oy = 24;
+  const poly = (pts, close) => { c.beginPath(); pts.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); if (close) c.closePath(); };
+  const cell = (u, v, inset = 0) => [miniXY(u + inset, v + inset), miniXY(u + 1 - inset, v + inset), miniXY(u + 1 - inset, v + 1 - inset), miniXY(u + inset, v + 1 - inset)];
+  // the plate: its edge, ticks along the two near sides, a dot for every cell not yet grown
+  c.lineWidth = 1; c.strokeStyle = "rgba(236,232,222,.22)"; poly([miniXY(0, 0), miniXY(C, 0), miniXY(C, Rw), miniXY(0, Rw)], true); c.stroke();
+  c.strokeStyle = "rgba(236,232,222,.4)"; c.beginPath();
+  for (let i = 0; i <= C; i++) { const p = miniXY(i, Rw); c.moveTo(p[0], p[1]); c.lineTo(p[0] - 3, p[1] + 3); } for (let j = 0; j <= Rw; j++) { const p = miniXY(C, j); c.moveTo(p[0], p[1]); c.lineTo(p[0] + 3, p[1] + 3); } c.stroke();
+  c.fillStyle = "rgba(236,232,222,.3)"; for (let v = 0; v < Rw; v++) for (let u = 0; u < C; u++) if (!tileAt(u, v)) { const p = miniXY(u + 0.5, v + 0.5); c.fillRect(p[0] - 0.5, p[1] - 0.5, 1, 1); }
+  // where a seed can go
+  c.strokeStyle = "rgba(232,176,74,.75)"; c.setLineDash([2, 2]); for (const fr of frontier()) { poly(cell(fr.c, fr.r, 0.14), true); c.stroke(); } c.setLineDash([]);
+  // grown sectors, far to near: ground, contours lifted by their height, then what stands on it
+  const order = G.tiles.filter(Boolean).sort((p, q) => p.c + p.r - (q.c + q.r)), lift = MINI.a * 0.3;
+  for (const t of order) {
+    const heard = G.probes.some((p) => inTile(p, ...centre(t)));
+    poly(cell(t.c, t.r), true); c.fillStyle = heard ? "rgba(236,232,222,.10)" : "rgba(22,22,24,.92)"; c.fill(); c.strokeStyle = "rgba(236,232,222,.6)"; c.lineWidth = 1; c.stroke();
+    c.strokeStyle = t.biome === "trench" ? "rgba(92,200,224,.55)" : "rgba(236,232,222,.42)"; c.lineWidth = 0.6; c.beginPath();
+    for (const lvl of t.deco) { const g = lvl.seg, up = lvl.lv * lift; for (let i = 0; i < g.length; i += 8) { const a = miniXY(t.c + g[i], t.r + g[i + 1], up), b = miniXY(t.c + g[i + 2], t.r + g[i + 3], up); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); } }
+    c.stroke();
+  }
+  for (const t of order) {
+    const m = miniXY(t.c + 0.5, t.r + 0.5);
+    if (t === G.home) { c.strokeStyle = COL.ink; c.lineWidth = 1.2; poly([[m[0] - 4, m[1]], [m[0], m[1] - 2.5], [m[0] + 4, m[1]], [m[0], m[1] + 2.5]], true); c.stroke(); c.beginPath(); c.moveTo(m[0], m[1]); c.lineTo(m[0], m[1] - 7); c.stroke(); }
+    if (t.tower) { const col = t.tower.sealed ? COL.green : t.tower.cracked ? COL.red : COL.amber, hgt = MINI.a * 1.1; c.strokeStyle = col; c.lineWidth = 1.4; c.beginPath(); c.moveTo(m[0], m[1]); c.lineTo(m[0], m[1] - hgt); c.stroke(); c.fillStyle = col; poly([[m[0] - 2.5, m[1] - hgt], [m[0], m[1] - hgt - 3], [m[0] + 2.5, m[1] - hgt], [m[0], m[1] - hgt + 3]], true); c.fill(); }
+    if (t.omen && t.omen.seen) { const o = miniXY(t.c + 0.8, t.r + 0.2); c.fillStyle = COL.red; c.fillRect(o[0] - 1.5, o[1] - 1.5, 3, 3); }
+  }
+  for (const p of G.probes) { const m = miniXY(p.x / T.cell, p.y / T.cell + 0.28); c.fillStyle = p.type === "sonar" ? COL.amber : COL.green; c.fillRect(m[0] - 1.5, m[1] - 1.5, 3, 3); }
+  if (G.maw && mawSeen()) { const m = miniXY(G.maw.f.x / T.cell, G.maw.f.y / T.cell); c.fillStyle = COL.red; c.beginPath(); c.arc(m[0], m[1], 3, 0, 6.283); c.fill(); }
+  // the sector in view, and its name
+  const vc = Math.max(0, Math.min(C - 1, Math.floor(G.view.x / T.cell))), vr = Math.max(0, Math.min(Rw - 1, Math.floor(G.view.y / T.cell)));
+  if (!ui.full) { c.strokeStyle = COL.amber; c.lineWidth = 1.5; poly(cell(vc, vr, -0.04), true); c.stroke(); }
+  c.font = "500 9px 'IBM Plex Mono', monospace"; c.textBaseline = "top"; c.fillStyle = COL.ink2; c.fillText("MAP", 2, 2); c.fillStyle = COL.ink; c.fillText(ui.full ? "ALL" : cellName(vc, vr), 30, 2);
+}
+{
+  const cv = $("miniC");
+  cv.addEventListener("pointerdown", (e) => {
+    if (!G || G.over || G.dive) return;
+    const b = cv.getBoundingClientRect(), x = (e.clientX - b.left - MINI.ox) / MINI.a, y = (e.clientY - b.top - MINI.oy) / (MINI.a * 0.5), u = (x + y) / 2, v = (y - x) / 2;
+    if (u < 0 || v < 0 || u >= T.cols || v >= T.rows) return;
+    ui.full = false; $("miniFull").classList.remove("on"); lookAt((Math.floor(u) + 0.5) * T.cell, (Math.floor(v) + 0.5) * T.cell);
+  });
+  $("miniFull").addEventListener("click", () => { ui.full = !ui.full; $("miniFull").classList.toggle("on", ui.full); miniDirty = true; });
 }
 function drawOverlay(time) {
   ctx.clearRect(0, 0, cssW, cssH);
@@ -1138,7 +1287,7 @@ function drawOverlay(time) {
   const holes = [];
   for (const p of G.probes) { const r = ringAt(p.x, p.y, p.r); if (r) holes.push([...r, p, 0]); }   // probes lift no fog: sonar shows through its pulses, census only as dots
   if (G.dive && G.dive.f) { const f = G.dive.f, r = ringAt(f.x, f.y, T.diveR); if (r) holes.push([...r, { type: "dive", pts: ringPts(f.x, f.y, T.diveR, (f.z || 0.5) * depth()), pts2: ringPts(f.x, f.y, T.diveR * 0.8, (f.z || 0.5) * depth()) }, 1]); }
-  for (const pl of G.pulses) { const pr = pulseR(pl), r = ringAt(pl.x, pl.y, pr); if (r) holes.push([...r, { type: "pulse", pts: ringPts(pl.x, pl.y, pr, depth() * 0.45), pts2: ringPts(pl.x, pl.y, pr * 0.8, depth() * 0.45) }, 0.85 * pulseLit(pl)]); }
+  for (const pl of G.pulses) { const pr = pulseR(pl), r = ringAt(pl.x, pl.y, pr); if (r) holes.push([...r, { type: "pulse", sq: tileQuad(pl.x, pl.y, 4), pts: ringPts(pl.x, pl.y, pr, depth() * 0.45), pts2: ringPts(pl.x, pl.y, pr * 0.8, depth() * 0.45) }, 0.85 * pulseLit(pl)]); }
   ctx.save();
   ctx.fillStyle = "#161618"; ctx.fillRect(0, 0, cssW, cssH);   // nothing shows through outside what the drone can sense
   ctx.globalCompositeOperation = "destination-out";
@@ -1146,6 +1295,7 @@ function drawOverlay(time) {
   ctx.fillStyle = "#000";
   for (const [x, y, r, h, a] of holes) {
     if (a <= 0 || r < 1) continue;
+    if (h.sq) { ctx.save(); ringPath(h.sq); ctx.clip(); ctx.globalAlpha = a * 0.55; ringPath(h.pts); ctx.fill(); ctx.globalAlpha = a; ringPath(h.pts2); ctx.fill(); ctx.restore(); continue; }
     if (h.pts && h.pts2) { ctx.globalAlpha = a * 0.55; ringPath(h.pts); ctx.fill(); ctx.globalAlpha = a; ringPath(h.pts2); ctx.fill(); continue; }
     ctx.globalAlpha = a; const g = ctx.createRadialGradient(x, y, r * 0.8, x, y, r); g.addColorStop(0, "rgba(0,0,0,1)"); g.addColorStop(1, "rgba(0,0,0,0)"); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = "#000";
   }
@@ -1154,12 +1304,14 @@ function drawOverlay(time) {
   for (const pl of G.pulses) {
     const u = (G.t - pl.t0) / T.pingGrow; if (u > 1.25) continue;
     const r = ringAt(pl.x, pl.y, pulseR(pl)); if (!r || r[2] < 2) continue;
-    const a = Math.max(0, 1 - Math.max(0, u - 0.85) / 0.4);
+    const a = Math.max(0, 1 - Math.max(0, u - 0.85) / 0.4), sq = tileQuad(pl.x, pl.y, 4); if (!sq) continue;
+    ctx.save(); ringPath(sq); ctx.clip();
     const band = ctx.createRadialGradient(r[0], r[1], Math.max(0, r[2] - 26), r[0], r[1], r[2]);
     band.addColorStop(0, "rgba(232,176,74,0)"); band.addColorStop(1, `rgba(232,176,74,${(0.18 * a).toFixed(3)})`);
     ctx.fillStyle = band; ctx.beginPath(); ctx.arc(r[0], r[1], r[2], 0, Math.PI * 2); ctx.fill();
     const wp = ringPts(pl.x, pl.y, pulseR(pl), depth() * 0.45);
     ctx.strokeStyle = `rgba(232,176,74,${(0.9 * a).toFixed(3)})`; ctx.lineWidth = 1.5; if (wp) { ringPath(wp); ctx.stroke(); }
+    ctx.restore();
   }
   // the tank's edge
   const W = sim.bounds.w, H = sim.bounds.h, zd = depth() * 0.45, corners = [[0, 0], [W, 0], [W, H], [0, H]].map(([x, y]) => project(x, y, zd));
@@ -1173,16 +1325,23 @@ function drawOverlay(time) {
       const x = t.c * S, y = t.r * S, E = [[x, y, x + S, y], [x + S, y, x + S, y + S], [x, y + S, x + S, y + S], [x, y, x, y + S]];
       for (let d = 0; d < 4; d++) {
         const q = E[d];
-        if (open(t, d)) { ctx.strokeStyle = "rgba(236,232,222,.10)"; ctx.lineWidth = 1; ctx.setLineDash([2, 5]); line(P(q[0], q[1]), P(q[2], q[3])); ctx.setLineDash([]); continue; }
-        ctx.strokeStyle = "rgba(236,232,222,.42)"; ctx.lineWidth = 1.2;
-        if (t.doors[d] && !tileAt(t.c + DIRS[d][0], t.r + DIRS[d][1])) {   // a door onto nothing yet: the wall with an amber gap
-          const ax = q[0] + (q[2] - q[0]) * 0.3, ay = q[1] + (q[3] - q[1]) * 0.3, bx = q[0] + (q[2] - q[0]) * 0.7, by = q[1] + (q[3] - q[1]) * 0.7;
-          line(P(q[0], q[1]), P(ax, ay)); line(P(bx, by), P(q[2], q[3])); ctx.strokeStyle = "rgba(232,176,74,.7)"; ctx.setLineDash([2, 4]); line(P(ax, ay), P(bx, by)); ctx.setLineDash([]);
-        } else line(P(q[0], q[1]), P(q[2], q[3]));
+        // a wall is a heavy line. A door is a clear gap in it with a post each side: ink where it opens onto a tile, amber where it opens onto nothing yet.
+        const isOpen = open(t, d), pending = !isOpen && t.doors[d] && !tileAt(t.c + DIRS[d][0], t.r + DIRS[d][1]);
+        ctx.strokeStyle = "rgba(236,232,222,.78)"; ctx.lineWidth = 2;
+        if (!isOpen && !pending) { line(P(q[0], q[1]), P(q[2], q[3])); continue; }
+        const ax = q[0] + (q[2] - q[0]) * DOOR[0], ay = q[1] + (q[3] - q[1]) * DOOR[0], bx = q[0] + (q[2] - q[0]) * DOOR[1], by = q[1] + (q[3] - q[1]) * DOOR[1];
+        const A = P(ax, ay), B = P(bx, by);
+        line(P(q[0], q[1]), A); line(B, P(q[2], q[3]));
+        ctx.fillStyle = pending ? COL.amber : COL.ink; for (const v of [A, B]) if (v) ctx.fillRect(v[0] - 3, v[1] - 3, 6, 6);
+        if (pending) { ctx.strokeStyle = "rgba(232,176,74,.8)"; ctx.lineWidth = 1.2; ctx.setLineDash([2, 4]); line(A, B); ctx.setLineDash([]); }
       }
+      if (t.deco && t.deco.length) { ctx.strokeStyle = COL.ink; ctx.globalAlpha = inProbe(x + S / 2, y + S / 2) ? 0.3 : 0.17; ctx.lineWidth = 1; ctx.beginPath();
+        const mid = P(x + S / 2, y + S / 2); if (mid && mid[0] > -S && mid[0] < cssW + S && mid[1] > -S && mid[1] < cssH + S)
+          for (const lvl of t.deco) { const g = lvl.seg; for (let i = 0; i < g.length; i += 4) { const a = P(x + g[i] * S, y + g[i + 1] * S), b = P(x + g[i + 2] * S, y + g[i + 3] * S); if (a && b) { ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); } } }
+        ctx.stroke(); ctx.globalAlpha = 1; }
       const tl = P(x + 18, y + 26); if (tl) { ctx.fillStyle = COL.ink2; ctx.fillText(cellName(t.c, t.r) + " " + BIOMES[t.biome].name.split(" ").pop(), tl[0], tl[1]); }
       const cc = P(x + S / 2, y + S / 2), ce = P(x + S, y + S / 2); if (!cc || !ce) continue; const hw = Math.abs(ce[0] - cc[0]);
-      if (t.biome === "landing") { ctx.strokeStyle = COL.ink; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(cc[0], cc[1], 5, 0, 6.283); ctx.moveTo(cc[0] - 9, cc[1]); ctx.lineTo(cc[0] + 9, cc[1]); ctx.moveTo(cc[0], cc[1] - 9); ctx.lineTo(cc[0], cc[1] + 9); ctx.stroke(); }
+      if (t.biome === "landing") drawOutpost(P, x + S / 2, y + S / 2);
       if (t.tower) {
         const tw = t.tower, w = hw * 1.05, h = w * 1.5;
         if (tw.seen && tw.img.complete && tw.img.naturalWidth) { ctx.globalAlpha = tw.sealed ? 0.55 : 1; ctx.drawImage(tw.img, cc[0] - w / 2, cc[1] - h * 0.62, w, h); ctx.globalAlpha = 1; }
@@ -1194,7 +1353,9 @@ function drawOverlay(time) {
     if (!G.dive) for (const fr of frontier()) {
       const x = fr.c * S, y = fr.r * S, q = [P(x + 40, y + 40), P(x + S - 40, y + 40), P(x + S - 40, y + S - 40), P(x + 40, y + S - 40)], cc = P(x + S / 2, y + S / 2); if (!q.every(Boolean) || !cc) continue;
       ctx.strokeStyle = "rgba(232,176,74,.45)"; ctx.lineWidth = 1; ctx.setLineDash([3, 5]); ctx.beginPath(); q.forEach((v, i) => (i ? ctx.lineTo(v[0], v[1]) : ctx.moveTo(v[0], v[1]))); ctx.closePath(); ctx.stroke(); ctx.setLineDash([]);
-      ctx.strokeStyle = COL.amber; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(cc[0] - 7, cc[1]); ctx.lineTo(cc[0] + 7, cc[1]); ctx.moveTo(cc[0], cc[1] - 7); ctx.lineTo(cc[0], cc[1] + 7); ctx.stroke();
+      ctx.strokeStyle = COL.amber; ctx.lineWidth = 1.4; ctx.beginPath();
+      for (const m of [[x + S / 2, y + S / 2], ...fr.from.map((d) => [x + S / 2 + DIRS[d][0] * S * 0.36, y + S / 2 + DIRS[d][1] * S * 0.36])]) { const v = P(m[0], m[1]); if (v) { ctx.moveTo(v[0] - 7, v[1]); ctx.lineTo(v[0] + 7, v[1]); ctx.moveTo(v[0], v[1] - 7); ctx.lineTo(v[0], v[1] + 7); } }
+      ctx.stroke();
     }
   }
   // probe rings and labels
@@ -1202,8 +1363,11 @@ function drawOverlay(time) {
   for (const [x, y, r, p] of holes) {
     if (p.type === "dive" || p.type === "pulse") continue;
     const c = p.type === "sonar" ? COL.amber : COL.green;
-    const rp = ringPts(p.x, p.y, p.r, depth() * 0.45);
-    ctx.strokeStyle = c; ctx.lineWidth = 1; ctx.setLineDash(p.type === "census" ? [4, 4] : []); if (rp) { ringPath(rp); ctx.stroke(); } ctx.setLineDash([]);
+    // a probe holds its whole tile: a bracket in each corner, in its colour (a census's are dashed), and a small mark at its foot
+    const h = T.cell / 2 - 16, L = 54, zq = depth() * 0.45; ctx.strokeStyle = c; ctx.lineWidth = 1.5; ctx.setLineDash(p.type === "census" ? [4, 4] : []); ctx.beginPath();
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const a = project(p.x + sx * h, p.y + sy * (h - L), zq), b = project(p.x + sx * h, p.y + sy * h, zq), d2 = project(p.x + sx * (h - L), p.y + sy * h, zq); if (a && b && d2) { ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(d2[0], d2[1]); } }
+    ctx.stroke(); ctx.setLineDash([]);
+    if (!p.fixed) { const m = project(p.x, p.y, zq); if (m) { ctx.fillStyle = c; ctx.fillRect(m[0] - 2.5, m[1] - 2.5, 5, 5); } }
   }
   // sonar: the hunts inside its rings, as lines
   for (const h of EcologySim.hunts(sim)) {
@@ -1211,8 +1375,8 @@ function drawOverlay(time) {
     if (!inS && !dv) continue;
     // a prey outside the ring is not seen: the line runs only as far as the ring's edge, toward it
     let px = h.prey.x, py = h.prey.y, cut = false;
-    if (!dv) { const pr = G.probes.find((p) => p.type === "sonar" && Math.hypot(h.hunter.x - p.x, h.hunter.y - p.y) < p.r);
-      if (pr && Math.hypot(px - pr.x, py - pr.y) >= pr.r) { let lo = 0, hi = 1; for (let k = 0; k < 12; k++) { const m = (lo + hi) / 2; Math.hypot(h.hunter.x + (px - h.hunter.x) * m - pr.x, h.hunter.y + (py - h.hunter.y) * m - pr.y) < pr.r ? (lo = m) : (hi = m); }
+    if (!dv) { const pr = G.probes.find((p) => p.type === "sonar" && inTile(p, h.hunter.x, h.hunter.y));
+      if (pr && !inTile(pr, px, py)) { let lo = 0, hi = 1; for (let k = 0; k < 12; k++) { const m = (lo + hi) / 2; inTile(pr, h.hunter.x + (px - h.hunter.x) * m, h.hunter.y + (py - h.hunter.y) * m) ? (lo = m) : (hi = m); }
         px = h.hunter.x + (h.prey.x - h.hunter.x) * lo; py = h.hunter.y + (h.prey.y - h.hunter.y) * lo; cut = true; } }
     const a = project(h.hunter.x, h.hunter.y, (h.hunter.z || 0.5) * depth()), b = project(px, py, (cut ? h.hunter.z : h.prey.z || 0.5) * depth());
     if (!a || !b) continue;
@@ -1224,7 +1388,7 @@ function drawOverlay(time) {
   // census: each creature in the ring as a dot, sized by its body, and nothing else of it
   ctx.fillStyle = COL.green;
   for (const f of sim.fish) {
-    if (f.dead || f.hidden || !G.probes.some((p) => p.type === "census" && Math.hypot(f.x - p.x, f.y - p.y) < p.r)) continue;
+    if (f.dead || f.hidden || !inProbe(f.x, f.y, "census")) continue;
     const sc = project(f.x, f.y, (f.z || 0.5) * depth()); if (!sc) continue;
     const rad = Math.max(1.2, Math.min(3.5, EcologySim.bodyLen(sim, f) / 28));
     ctx.globalAlpha = 0.55 + 0.45 * (1 - (f.z || 0.5)); ctx.beginPath(); ctx.arc(sc[0], sc[1], rad, 0, Math.PI * 2); ctx.fill();
@@ -1235,8 +1399,8 @@ function drawOverlay(time) {
     const f = G.maw.f, sc = project(f.x, f.y, (f.z || 0.5) * depth());
     const lit = mawLit(), art = ancientArt(G.maw.lin), rr = lit > 0 && ringAt(f.x, f.y, T.ancientLen / 2);
     if (sc && rr && art.img.complete && art.img.naturalWidth) { ctx.save();
-      // only the part of it inside a sonar's ring: sound does not carry past it
-      ctx.beginPath(); for (const p of G.probes) if (p.type === "sonar") { const q = ringPts(p.x, p.y, p.r, depth() * 0.45); if (q) { q.forEach((v, i) => (i ? ctx.lineTo(v[0], v[1]) : ctx.moveTo(v[0], v[1]))); ctx.closePath(); } } ctx.clip();
+      // only the part of it inside a sonar's tile: sound does not carry past the walls
+      ctx.beginPath(); for (const p of G.probes) if (p.type === "sonar") { const q = tileQuad(p.x, p.y, 4); if (q) { q.forEach((v, i) => (i ? ctx.lineTo(v[0], v[1]) : ctx.moveTo(v[0], v[1]))); ctx.closePath(); } } ctx.clip();
       ctx.translate(sc[0], sc[1]); ctx.rotate(G.maw.ang + Math.PI / 2); ctx.globalAlpha = Math.min(1, lit * 1.6); ctx.drawImage(art.img, -rr[2], -rr[2], rr[2] * 2, rr[2] * 2); ctx.restore(); }
     if (sc && inProbe(f.x, f.y, "census")) { ctx.fillStyle = COL.red; ctx.globalAlpha = 0.85; ctx.beginPath(); ctx.arc(sc[0], sc[1], 9, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
     if (sc && !mawSeen()) {
@@ -1294,7 +1458,8 @@ function frame(now) {
     // the overlay works in CSS pixels: the camera's aspect is the canvas's, so the same matrix holds
     drawOverlay(now / 1000);
     PERF.ov += pt() - t0; t0 = pt();
-    if (G && (hudT += dt) > 0.25) { hudT = 0; hud(); if (!G.mode) hint(); }
+    if (G && (hudT += dt) > 0.25) { hudT = 0; hud(); if (!G.mode) hint(); miniDirty = true; }
+    $("mini").hidden = !G || G.over || !!G.dive || !$("title").hidden; if (G && miniDirty && !$("mini").hidden) { miniDirty = false; drawMini(); }
     PERF.hud += pt() - t0;
   }
   requestAnimationFrame(frame);
@@ -1321,7 +1486,7 @@ function warmCores() {
 }
 $("loading").textContent = "SHAPING THE CREATURES";
 setTimeout(() => { warmCores(); $("loading").textContent = "READING THE KIT"; loadKit(() => { $("loading").hidden = true; showTitle(); requestAnimationFrame(frame); }); }, 30);
-window.__fp = { cam, PERF, MODULES, buildModule, openOutpost, ancientArt, wake, addOmen, endDay, newDay, LINS, openDial, turnTo, lockDial, get DIAL() { return DIAL; }, get R2() { return R2; }, get G() { return G; }, get sim() { return sim; }, get KIT() { return KIT; }, T, LINEAGES, guide,
+window.__fp = { cam, PERF, lookAt, ui, drawMini, snapCam(full) { if (full != null) { ui.full = !!full; $("miniFull").classList.toggle("on", ui.full); } for (let i = 0; i < 80; i++) updateCam(0.05); }, MODULES, buildModule, openOutpost, ancientArt, wake, addOmen, endDay, newDay, LINS, openDial, turnTo, lockDial, get DIAL() { return DIAL; }, get R2() { return R2; }, get G() { return G; }, get sim() { return sim; }, get KIT() { return KIT; }, T, LINEAGES, guide,
   zd: () => depth() * 0.45, tag, startDive, fileClaim, plant, frontier, offersFor, wake, endDay, addOmen, renderLog, openTower, openDraft, project, centre,
   advance(sec) { for (let i = 0; i < sec * 30 && G && !G.over; i++) step(1 / 30); } };   // for tests: run the game without drawing
 })();
