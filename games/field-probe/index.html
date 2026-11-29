@@ -262,7 +262,43 @@ addEventListener("resize", resize); resize();
 let sim = null, diet = null, G = null;   // G: the run
 const cfg = { species: "mixed", beh: "on", dz: 0.8, flow: "free", swirl: 1.2, vradius: 0.8, count: T.count, size: 70, sep: 2.4, align: 1, coh: 0.8, speed: 1, wiggle: 0.03, flex: 18, bank: 0.6, ptr: "ignore" };
 const baseZoom = () => (innerHeight > innerWidth ? 1.3 : 1);   // a phone held upright frames the tank tighter
-const cam = { zoom: 1.3, panX: 0, panY: 0, z: null, tilt: 8 };
+const cam = { zoom: 1.3, panX: 0, panY: 0, z: null, tilt: 8, yaw: 0, fc: null, fyaw: 0, ftilt: null, fdist: null, w: 0 };
+const ease = (v, target, k) => (v == null ? target : v + (target - v) * k);
+const DEG = Math.PI / 180;
+/* The camera. Above the tank: near top-down, the whole tank in frame. In a dive: Cybernetic Ecology's Follow view
+   (world/forges/fish-tool/Cybernetic Ecology.html updateCamera, S.view === 'follow'): it eases after the creature (a point a quarter
+   down its spine, at its depth), swings round to sit behind its heading, tilts down to at least 30 degrees, and stands back further
+   than linearly for bigger creatures; its tracking speed follows the creature's speed in body lengths a second. Its numbers go to
+   EcologyRender's camera, which builds the same eye, look and projection from tilt, yaw, distance (as zoom) and the point looked at. */
+function frameDistOf() {
+  const W = sim.bounds.w, H = sim.bounds.h, fov = 40 * DEG, aspect = glC.width / Math.max(1, glC.height);
+  return Math.max(H / 2 / Math.tan(fov / 2), W / 2 / (Math.tan(fov / 2) * aspect)) * 1.08;
+}
+function updateCam(dt) {
+  if (!sim) return;
+  const W = sim.bounds.w, H = sim.bounds.h, TD = depth(), fd = frameDistOf(), f = G && G.dive && G.dive.f && !G.dive.f.dead ? G.dive.f : null;
+  if (f) {
+    const bl = EcologySim.bodyLen(sim, f), size = sim.cfg.size;
+    const goalDist = Math.max(size * 0.9, size * 6 * Math.pow(Math.max(0.05, bl / size), 1.25));
+    const relSpd = Math.hypot(f.vx, f.vy) / Math.max(1, bl), rate = Math.min(6, Math.max(1.4, relSpd * 1.1 + 1.3)), k = Math.min(1, dt * rate);
+    const K4 = 5, goal = [f.chain[K4 * 2], f.chain[K4 * 2 + 1], f.z * TD];
+    if (!cam.fc) { cam.fc = [W / 2 + cam.panX, H / 2 + cam.panY, TD * 0.45]; cam.fyaw = cam.yaw * DEG; cam.ftilt = cam.tilt * DEG; cam.fdist = fd / cam.zoom; }   // from wherever the camera already is
+    for (let i = 0; i < 3; i++) cam.fc[i] += (goal[i] - cam.fc[i]) * k;
+    const want = Math.atan2(-Math.cos(f.ang), -Math.sin(f.ang)), dy = Math.atan2(Math.sin(want - cam.fyaw), Math.cos(want - cam.fyaw));
+    cam.fyaw += dy * Math.min(1, dt * rate * 0.5);
+    cam.ftilt = ease(cam.ftilt, Math.max(8 * DEG, 30 * DEG), k);
+    cam.fdist = ease(cam.fdist, goalDist, k);
+    cam.panX = cam.fc[0] - W / 2; cam.panY = cam.fc[1] - H / 2; cam.z = cam.fc[2];
+    cam.yaw = cam.fyaw / DEG; cam.tilt = cam.ftilt / DEG; cam.zoom = fd / cam.fdist;
+    return;
+  }
+  // back above the tank: every part eases home (the turn the short way round)
+  if (cam.fc) cam.fc = null;
+  const k = Math.min(1, dt * 2.4), z0 = TD * 0.45;
+  cam.panX = ease(cam.panX, 0, k); cam.panY = ease(cam.panY, 0, k); cam.z = ease(cam.z == null ? z0 : cam.z, z0, k);
+  cam.tilt = ease(cam.tilt, 8, k); cam.zoom = ease(cam.zoom, baseZoom(), k);
+  const dyaw = ((0 - cam.yaw) % 360 + 540) % 360 - 180; cam.yaw += dyaw * k;
+}
 
 const SP = () => sim.speciesRT;
 const nameOf = (i) => SP()[i].name || SP()[i].key;
@@ -509,7 +545,7 @@ function stepDive(dt) {
   if (f.target && !f.target.dead) D.seen.add(f.target.sp);
   for (const h of EcologySim.hunts(sim)) if (h.prey === f) { D.feared.add(h.hunter.sp); recordFear(h.hunter.sp, D.sp); }
   const k = Math.min(1, dt * 4), W = sim.bounds.w, H = sim.bounds.h;
-  cam.panX += (f.x - W / 2 - cam.panX) * k; cam.panY += (f.y - H / 2 - cam.panY) * k; cam.zoom += (3.2 - cam.zoom) * k;
+
   $("diveLeft").textContent = Math.ceil(D.left);
   $("diveMeta").textContent = "CHASES " + ([...D.seen].map(nameOf).join(", ") || "NOTHING YET") + " · HUNTED BY " + ([...D.feared].map(nameOf).join(", ") || "NONE SEEN");
 }
@@ -800,7 +836,7 @@ function step(dt) {
     if (G.health <= 0) { G.health = 0; collapse(); }
     if (ui.logOpen) renderLog();
   }
-  if (!G.dive) { const k = Math.min(1, dt * 3); cam.panX += (0 - cam.panX) * k; cam.panY += (0 - cam.panY) * k; cam.zoom += (baseZoom() - cam.zoom) * k; }
+
 }
 function hud() {
   const t = G.t, d = Math.floor(t / T.day) + 1, s = Math.floor(t % T.day);
@@ -854,6 +890,10 @@ function invert(m) {
 
 /* ---------- drawing the overlay ---------- */
 const COL = { amber: "#E8B04A", green: "#5BE39A", cyan: "#5CC8E0", red: "#FF4D5E", ink: "#ECE8DE", ink2: "#8C8981" };
+function ringPts(x, y, r, z) {   // a tank-space circle at depth z, as points on the screen (an ellipse under a tilted camera)
+  const out = []; for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2, q = project(x + Math.cos(a) * r, y + Math.sin(a) * r, z); if (!q) return null; out.push(q); } return out;
+}
+function ringPath(pts) { ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); ctx.closePath(); }
 function ringAt(x, y, r) {   // a tank-space circle on the screen: centre and radius in px
   const zd = depth() * 0.45, c = project(x, y, zd), e = project(x + r, y, zd);
   return c && e ? [c[0], c[1], Math.hypot(e[0] - c[0], e[1] - c[1])] : null;
@@ -864,12 +904,18 @@ function drawOverlay(time) {
   // the fog: the drone sees inside its census probes and around a dive; a sonar probe sees only what its pulses sweep, fading after
   const holes = [];
   for (const p of G.probes) { const r = ringAt(p.x, p.y, p.r); if (r) holes.push([...r, p, 0]); }   // probes lift no fog: sonar shows through its pulses, census only as dots
-  if (G.dive && G.dive.f) { const r = ringAt(G.dive.f.x, G.dive.f.y, T.diveR); if (r) holes.push([...r, { type: "dive" }, 1]); }
-  for (const pl of G.pulses) { const r = ringAt(pl.x, pl.y, pulseR(pl)); if (r) holes.push([...r, { type: "pulse" }, 0.85 * pulseLit(pl)]); }
+  if (G.dive && G.dive.f) { const f = G.dive.f, r = ringAt(f.x, f.y, T.diveR); if (r) holes.push([...r, { type: "dive", pts: ringPts(f.x, f.y, T.diveR, (f.z || 0.5) * depth()), pts2: ringPts(f.x, f.y, T.diveR * 0.8, (f.z || 0.5) * depth()) }, 1]); }
+  for (const pl of G.pulses) { const pr = pulseR(pl), r = ringAt(pl.x, pl.y, pr); if (r) holes.push([...r, { type: "pulse", pts: ringPts(pl.x, pl.y, pr, depth() * 0.45), pts2: ringPts(pl.x, pl.y, pr * 0.8, depth() * 0.45) }, 0.85 * pulseLit(pl)]); }
   ctx.save();
   ctx.fillStyle = "#161618"; ctx.fillRect(0, 0, cssW, cssH);   // nothing shows through outside what the drone can sense
   ctx.globalCompositeOperation = "destination-out";
-  for (const [x, y, r, , a] of holes) { if (a <= 0 || r < 1) continue; ctx.globalAlpha = a; const g = ctx.createRadialGradient(x, y, r * 0.8, x, y, r); g.addColorStop(0, "rgba(0,0,0,1)"); g.addColorStop(1, "rgba(0,0,0,0)"); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
+  // each hole as its projected outline (true under a dive's tilted camera): a soft rim, then the solid middle
+  ctx.fillStyle = "#000";
+  for (const [x, y, r, h, a] of holes) {
+    if (a <= 0 || r < 1) continue;
+    if (h.pts && h.pts2) { ctx.globalAlpha = a * 0.55; ringPath(h.pts); ctx.fill(); ctx.globalAlpha = a; ringPath(h.pts2); ctx.fill(); continue; }
+    ctx.globalAlpha = a; const g = ctx.createRadialGradient(x, y, r * 0.8, x, y, r); g.addColorStop(0, "rgba(0,0,0,1)"); g.addColorStop(1, "rgba(0,0,0,0)"); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = "#000";
+  }
   ctx.restore();
   // the wavefronts: a bright ring at the front, a soft band trailing it
   for (const pl of G.pulses) {
@@ -879,7 +925,8 @@ function drawOverlay(time) {
     const band = ctx.createRadialGradient(r[0], r[1], Math.max(0, r[2] - 26), r[0], r[1], r[2]);
     band.addColorStop(0, "rgba(232,176,74,0)"); band.addColorStop(1, `rgba(232,176,74,${(0.18 * a).toFixed(3)})`);
     ctx.fillStyle = band; ctx.beginPath(); ctx.arc(r[0], r[1], r[2], 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = `rgba(232,176,74,${(0.9 * a).toFixed(3)})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(r[0], r[1], r[2], 0, Math.PI * 2); ctx.stroke();
+    const wp = ringPts(pl.x, pl.y, pulseR(pl), depth() * 0.45);
+    ctx.strokeStyle = `rgba(232,176,74,${(0.9 * a).toFixed(3)})`; ctx.lineWidth = 1.5; if (wp) { ringPath(wp); ctx.stroke(); }
   }
   // the tank's edge
   const W = sim.bounds.w, H = sim.bounds.h, zd = depth() * 0.45, corners = [[0, 0], [W, 0], [W, H], [0, H]].map(([x, y]) => project(x, y, zd));
@@ -889,7 +936,8 @@ function drawOverlay(time) {
   for (const [x, y, r, p] of holes) {
     if (p.type === "dive" || p.type === "pulse") continue;
     const c = p.type === "sonar" ? COL.amber : COL.green;
-    ctx.strokeStyle = c; ctx.lineWidth = 1; ctx.setLineDash(p.type === "census" ? [4, 4] : []); ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+    const rp = ringPts(p.x, p.y, p.r, depth() * 0.45);
+    ctx.strokeStyle = c; ctx.lineWidth = 1; ctx.setLineDash(p.type === "census" ? [4, 4] : []); if (rp) { ringPath(rp); ctx.stroke(); } ctx.setLineDash([]);
     ctx.fillStyle = c; ctx.fillText(p.type.toUpperCase(), x - r + 4, y - r + 10);
   }
   // sonar: the hunts inside its rings, as lines
@@ -973,8 +1021,9 @@ function frame(now) {
   if (G && !G.over && !document.hidden) step(dt);
   PERF.step += pt() - t0; PERF.n++;
   if (sim) {
-    const camera = { tilt: cam.tilt, yaw: 0, zoom: cam.zoom, panX: cam.panX, panY: cam.panY };
-    const opt = { sim, time: now / 1000, worldW: sim.bounds.w, worldH: sim.bounds.h, dpr, camera, render: { carcasses: true, glow: 1.2, snow: true, waterAlpha: 1 } };
+    updateCam(dt);
+    const camera = { tilt: cam.tilt, yaw: cam.yaw, zoom: cam.zoom, panX: cam.panX, panY: cam.panY, z: cam.z };
+    const opt = { sim, time: now / 1000, worldW: sim.bounds.w, worldH: sim.bounds.h, dpr, camera, render: { carcasses: true, glow: 1.2, snow: true, waterAlpha: 1, lit: G && G.dive ? 0.8 : undefined } };   // in a dive the near water is lit evenly, as a lamp would
     t0 = pt();
     if (R) { EcologyRender.frame(R, opt); lastVP = EcologyRender.camera(R, opt).vp; }
     PERF.base += pt() - t0; t0 = pt();
@@ -1004,12 +1053,12 @@ function warmCores() {
   const seen = new Set(), list = [];
   for (const f of sim.fish) if (!seen.has(f.sp)) { seen.add(f.sp); const q = Object.create(f); Object.defineProperty(q, "fade", { value: 0, writable: true, configurable: true }); list.push(q); }
   const t0 = performance.now();
-  drawEcho({ fish: list, cfg: sim.cfg, speciesRT: sim.speciesRT, carcasses: [], _bodyLen: (f) => sim._bodyLen(f) }, 0, { sim, worldW: sim.bounds.w, worldH: sim.bounds.h, camera: { tilt: cam.tilt, zoom: cam.zoom } });
+  drawEcho({ fish: list, cfg: sim.cfg, speciesRT: sim.speciesRT, carcasses: [], _bodyLen: (f) => sim._bodyLen(f) }, 0, { sim, worldW: sim.bounds.w, worldH: sim.bounds.h, camera: { tilt: cam.tilt, yaw: cam.yaw, zoom: cam.zoom } });
   window.__fpWarmMs = Math.round(performance.now() - t0);
 }
 $("loading").textContent = "SHAPING THE CREATURES";
 setTimeout(() => { warmCores(); $("loading").hidden = true; showTitle(); requestAnimationFrame(frame); }, 30);
-window.__fp = { PERF, perf() { const o = {}; for (const k of ['step', 'base', 'echo', 'ov', 'hud']) o[k] = +(PERF[k] / Math.max(1, PERF.n)).toFixed(2); o.frames = PERF.n; for (const k in PERF) PERF[k] = 0; return o; }, openDial, turnTo, lockDial, get DIAL() { return DIAL; }, get R2() { return R2; }, get G() { return G; }, get sim() { return sim; }, T, tag, startFault, collapse, startDive, fileClaim, ui, renderLog,
+window.__fp = { cam, PERF, perf() { const o = {}; for (const k of ['step', 'base', 'echo', 'ov', 'hud']) o[k] = +(PERF[k] / Math.max(1, PERF.n)).toFixed(2); o.frames = PERF.n; for (const k in PERF) PERF[k] = 0; return o; }, openDial, turnTo, lockDial, get DIAL() { return DIAL; }, get R2() { return R2; }, get G() { return G; }, get sim() { return sim; }, T, tag, startFault, collapse, startDive, fileClaim, ui, renderLog,
   advance(sec) { for (let i = 0; i < sec * 30 && G && !G.over; i++) step(1 / 30); } };   // for tests: run the game without drawing
 })();
 </script>
