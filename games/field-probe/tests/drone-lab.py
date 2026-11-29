@@ -41,6 +41,13 @@ async def main():
                 await pg.screenshot(path=f"{OUT}/dl-{k}-2.png")
             if k == "lancer": await pg.evaluate("__fp.labAct(false)")
         await pg.keyboard.down("d"); await pg.evaluate("__fp.advance(1)"); await pg.keyboard.up("d")
+        # auto move: it flies itself, and a key takes over
+        for k in ["watcher", "warden", "lancer"]:
+            await pg.click(f'.lb[data-k="{k}"]'); p0 = await pg.evaluate("[__fp.G.drone.x, __fp.G.drone.y]")
+            await pg.click("#labauto"); await pg.evaluate("__fp.advance(8)"); p1 = await pg.evaluate("[__fp.G.drone.x, __fp.G.drone.y]")
+            print(k, "auto moved", round(((p1[0]-p0[0])**2 + (p1[1]-p0[1])**2) ** 0.5), "units")
+            await pg.click("#labauto")
+        await pg.screenshot(path=OUT + "/dl-auto.png")
         print("errors:", errs)
         await b.close()
 asyncio.run(main())

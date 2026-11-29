@@ -158,6 +158,8 @@ button:focus-visible { outline: 1px solid var(--t8-accent); outline-offset: 2px;
 .lb small { font-size: 8px; letter-spacing: .2em; color: var(--t8-ink-2); }
 .lb.on { background: var(--t8-accent); color: var(--t8-on-signal); border-color: var(--t8-accent); } .lb.on small { color: var(--t8-on-signal); }
 #labact { position: fixed; right: 14px; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 6; width: 112px; height: 56px; border-radius: 10px; border: 1px solid var(--t8-accent); background: transparent; color: var(--t8-accent); font: 600 12px 'IBM Plex Mono', monospace; letter-spacing: .2em; touch-action: none; }
+#labauto { position: fixed; right: 138px; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 6; width: 76px; height: 56px; border-radius: 10px; border: 1px solid var(--t8-line-4); background: transparent; color: var(--t8-ink); font: 600 11px 'IBM Plex Mono', monospace; letter-spacing: .2em; }
+#labauto.on { background: var(--t8-loop); color: var(--t8-on-signal); border-color: var(--t8-loop); }
 #labact.on { background: var(--t8-accent); color: var(--t8-on-signal); }
 #act { display: none !important; } .res > div:nth-child(1), .res > div:nth-child(3), #meter, #status { display: none; }
 #hint { bottom: calc(150px + env(safe-area-inset-bottom)) !important; }
@@ -194,6 +196,7 @@ button:focus-visible { outline: 1px solid var(--t8-accent); outline-offset: 2px;
   <button class="lb" data-k="warden">WARDEN<small>TOUCH</small></button>
   <button class="lb" data-k="lancer">LANCER<small>BEAM</small></button>
 </nav>
+<button id="labauto" aria-label="Auto move">AUTO</button>
 <button id="labact" aria-label="Use the drone's tool">GRAB</button>
 <nav id="bar" style="display:none">
   <button class="tool sonar" data-tool="sonar" aria-label="Drop a sonar probe where the drone is">SONAR<small>DROP · 1 EN</small></button>
@@ -1192,7 +1195,7 @@ function step(dt) {
   if (!G || G.over) return;
   G.t += dt;
   EcologySim.step(sim, dt); EcologyDiet.step(diet, dt);
-  stepDrone(dt); stepLab(dt); sense(dt); stepDive(dt); stepPulses(); stepReveal(); stepStructs(); stepMaw(dt);
+  autoMove(); stepDrone(dt); stepLab(dt); sense(dt); stepDive(dt); stepPulses(); stepReveal(); stepStructs(); stepMaw(dt);
   if (!G.maw && G.health < 100) G.health = Math.min(100, G.health + dt * 0.4);
   if (G.health <= 0) { G.health = 0; collapse(); }
 }
@@ -1574,6 +1577,28 @@ function labPush(d) {
   return out;
 }
 const labScan = () => Math.max(0, 1 - (G.t - Math.max(LAB.scanT, LAB.flare)) / 0.9);
+/* auto move: the drone flies itself in the way its kind would, and any steering of yours takes over */
+const AUTO = { on: false, tx: 0, ty: 0, until: 0 };
+function autoMove() {
+  if (!AUTO.on || !G || G.dive) return; const d = G.drone;
+  if (ui.stick || keys.w || keys.a || keys.s || keys.d || keys.arrowup || keys.arrowdown || keys.arrowleft || keys.arrowright) return;
+  const k = LAB.kind, size = sim.cfg.size, cx = FIELD.W / 2, fish = sim.fish.filter((f) => !f.dead && !f.hidden && !f.guest);
+  if (G.t >= AUTO.until || Math.hypot(AUTO.tx - d.x, AUTO.ty - d.y) < 90) {
+    AUTO.until = G.t + 3 + Math.random() * 3; let pick = null;
+    const by = (f, w) => Math.hypot(f.x - d.x, f.y - d.y) * (0.7 + Math.random() * 0.6) + w;
+    if (k === "warden") pick = fish.filter((f) => EcologySim.bodyLen(sim, f) < size * 1.3).sort((a, b) => by(a, 0) - by(b, 0))[0];            // goes to the small, gently
+    else if (k === "servitor") pick = fish.filter((f) => EcologySim.bodyLen(sim, f) > size * 1.3).sort((a, b) => by(a, 0) - by(b, 0))[0];   // goes to the big, to be found by them
+    else if (k === "lancer") { pick = fish.sort((a, b) => by(a, 0) - by(b, 0))[0]; AUTO.until = G.t + 2; }                                  // quick runs at the nearest
+    else if (k === "shell" && Math.random() < 0.6) pick = fish.sort((a, b) => by(a, 0) - by(b, 0))[Math.floor(Math.random() * 6)];
+    if (pick) { AUTO.tx = pick.x; AUTO.ty = pick.y; }
+    else { const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * (FIELD.R - 350); AUTO.tx = cx + Math.cos(a) * r; AUTO.ty = cx + Math.sin(a) * r; }
+  }
+  const dx = AUTO.tx - d.x, dy = AUTO.ty - d.y, m = Math.hypot(dx, dy) || 1, slow = k === "warden" ? 0.55 : k === "servitor" ? 0.7 : 0.85;
+  d.sx = dx / m * Math.min(slow, m / 200); d.sy = dy / m * Math.min(slow, m / 200);
+}
+function setAuto(on) { AUTO.on = on; AUTO.until = 0; $("labauto").classList.toggle("on", on); if (!on && G && G.drone) { G.drone.sx = 0; G.drone.sy = 0; } }
+$("labauto").addEventListener("click", () => setAuto(!AUTO.on));
+addEventListener("keydown", (e) => { if (e.key === "q" || e.key === "Q") setAuto(!AUTO.on); });
 /* what each sense looks like on the ground */
 function labOverlay(P, zd) {
   const d = G.drone, k = LAB.kind, ring = (r) => { const q = ringPts(d.x, d.y, r, zd); if (q) ringPath(q); };
@@ -1642,7 +1667,7 @@ function warmCores() {
 }
 $("loading").textContent = "SHAPING THE CREATURES";
 setTimeout(() => { warmCores(); $("loading").textContent = "READING THE KIT"; loadKit(() => { $("loading").hidden = true; showTitle(); $("title").hidden = true; newDay(); setKind(LAB.kind); requestAnimationFrame(frame); }); }, 30);
-window.__fp = { setKind, labAct, LAB, KINDS, grabOrDrop, dropCarry, Garden3D, g3state, gz, cam, PERF, ui, drawMini, dropProbe, FIELD, MINI, droneArt, regionAt, snapCam(full) { if (full != null) { ui.full = !!full; $("miniFull").classList.toggle("on", ui.full); } for (let i = 0; i < 80; i++) updateCam(0.05); }, MODULES, buildModule, openOutpost, ancientArt, wake, addOmen, endDay, newDay, LINS, openDial, turnTo, lockDial, get DIAL() { return DIAL; }, get R2() { return R2; }, get G() { return G; }, get sim() { return sim; }, get KIT() { return KIT; }, T, LINEAGES, guide,
+window.__fp = { setAuto, AUTO, setKind, labAct, LAB, KINDS, grabOrDrop, dropCarry, Garden3D, g3state, gz, cam, PERF, ui, drawMini, dropProbe, FIELD, MINI, droneArt, regionAt, snapCam(full) { if (full != null) { ui.full = !!full; $("miniFull").classList.toggle("on", ui.full); } for (let i = 0; i < 80; i++) updateCam(0.05); }, MODULES, buildModule, openOutpost, ancientArt, wake, addOmen, endDay, newDay, LINS, openDial, turnTo, lockDial, get DIAL() { return DIAL; }, get R2() { return R2; }, get G() { return G; }, get sim() { return sim; }, get KIT() { return KIT; }, T, LINEAGES, guide,
   zd: () => gz(), tag, startDive, fileClaim, wake, endDay, addOmen, renderLog, openTower, project, centre,
   advance(sec) { for (let i = 0; i < sec * 30 && G && !G.over; i++) step(1 / 30); } };   // for tests: run the game without drawing
 })();
