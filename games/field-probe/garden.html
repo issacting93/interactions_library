@@ -152,6 +152,7 @@ button:focus-visible { outline: 1px solid var(--t8-accent); outline-offset: 2px;
 .act.plain { border-color: var(--t8-line-4); color: var(--t8-ink-2); }
 #loading { position: fixed; z-index: 8; inset: 0; background: var(--t8-ground); display: flex; align-items: center; justify-content: center; font-size: 10px; letter-spacing: .3em; color: var(--t8-ink-2); }
 </style>
+<script type="importmap">{"imports":{"three":"../../packages/core/vendor/three.module.min.js"}}</script>
 </head>
 <body>
 <div id="loading">LOADING THE TANK</div>
@@ -221,7 +222,20 @@ button:focus-visible { outline: 1px solid var(--t8-accent); outline-offset: 2px;
 <script src="../../packages/render/ecology-render.js"></script>
 <script src="../../packages/core/kit-utils.js"></script>
 <script src="../../packages/city/spire-generator.js"></script>
+<script src="../../packages/kit/data/kit-plant-parts.js"></script>
+<script src="../../packages/flora/flora-grow.js"></script>
+<script src="../../packages/flora/ecology-flora.js"></script>
+<script src="../../packages/render/style-recipes.js"></script>
+<script src="../../packages/flora/flora-gpu.js"></script>
+<script src="../../packages/flora/flora-planting.js"></script>
+<script src="../../packages/render/machine-gl.js"></script>
+<script src="../../packages/render/field-fx.js"></script>
+<script src="lib/tower-mass.js"></script>
+<script src="lib/tower-sweep.js"></script>
+<script src="lib/ik.js"></script>
 <script src="lib/drone-kit.js"></script>
+<script src="lib/drone-mass.js"></script>
+<script src="lib/garden3d.js"></script>
 <script>
 (() => {
 "use strict";
@@ -374,10 +388,11 @@ try {
   const look = EcologyRender.preset("energy", { trail: 0, trailLength: 0 });
   ES.SPECIES.forEach((_, i) => EcologyRender.setLook(R2, i, look));
 } catch (e) { console.warn("echo layer unavailable", e); R2 = null; }
+if (R) Garden3D.init(R.gl);   // the machine garden's ground, plants and machines, and the Drone Forge's drone, on the tank's own context
 function resize() {
   // a phone at 3x drew nine times the pixels of 1x on every pass (glow, trails, composite): the tank is capped at 1.5x, the fog and hairlines at 1.25x
   dpr = Math.min(1.5, window.devicePixelRatio || 1); cssW = innerWidth; cssH = innerHeight;
-  if (R) EcologyRender.resize(R, Math.round(cssW * dpr), Math.round(cssH * dpr));
+  if (R) { EcologyRender.resize(R, Math.round(cssW * dpr), Math.round(cssH * dpr)); Garden3D.resize3(Math.round(cssW * dpr), Math.round(cssH * dpr)); }
   const odpr = Math.min(1.25, window.devicePixelRatio || 1);
   ov.width = Math.round(cssW * odpr); ov.height = Math.round(cssH * odpr); ctx.setTransform(odpr, 0, 0, odpr, 0, 0);
 }
@@ -413,7 +428,7 @@ function updateCam(dt) {
     const goalDist = Math.max(size * 0.9, size * 6 * Math.pow(Math.max(0.05, bl / size), 1.25));
     const relSpd = Math.hypot(f.vx, f.vy) / Math.max(1, bl), rate = Math.min(6, Math.max(1.4, relSpd * 1.1 + 1.3)), k = Math.min(1, dt * rate);
     const K4 = 5, goal = [f.chain[K4 * 2], f.chain[K4 * 2 + 1], f.z * TD];
-    if (!cam.fc) { cam.fc = [W / 2 + cam.panX, H / 2 + cam.panY, TD * 0.45]; cam.fyaw = cam.yaw * DEG; cam.ftilt = cam.tilt * DEG; cam.fdist = fd / cam.zoom; }   // from wherever the camera already is
+    if (!cam.fc) { cam.fc = [W / 2 + cam.panX, H / 2 + cam.panY, TD * 0.97]; cam.fyaw = cam.yaw * DEG; cam.ftilt = cam.tilt * DEG; cam.fdist = fd / cam.zoom; }   // from wherever the camera already is
     for (let i = 0; i < 3; i++) cam.fc[i] += (goal[i] - cam.fc[i]) * k;
     const want = Math.atan2(-Math.cos(f.ang), -Math.sin(f.ang)), dy = Math.atan2(Math.sin(want - cam.fyaw), Math.cos(want - cam.fyaw));
     cam.fyaw += dy * Math.min(1, dt * rate * 0.5);
@@ -425,7 +440,7 @@ function updateCam(dt) {
   }
   // back above the tank: every part eases home (the turn the short way round)
   if (cam.fc) cam.fc = null;
-  const k = Math.min(1, dt * 2.4), z0 = TD * 0.45;
+  const k = Math.min(1, dt * 2.4), z0 = TD * 0.97;
   const vw = G && G.drone && !ui.full ? G.drone : { x: W / 2, y: H / 2 };
   cam.panX = ease(cam.panX, vw.x - W / 2, k); cam.panY = ease(cam.panY, vw.y - H / 2, k); cam.z = ease(cam.z == null ? z0 : cam.z, z0, k);
   cam.tilt = ease(cam.tilt, G && !ui.full ? T.tilt : 8, k); cam.zoom = ease(cam.zoom, baseZoom(), k);
@@ -436,6 +451,7 @@ const SP = () => sim.speciesRT;
 const nameOf = (i) => SP()[i].name || SP()[i].key;
 const raw = (i) => ES.SPECIES.find((s) => s.key === SP()[i].key) || {};
 const depth = () => Math.max(60, Math.min(sim.bounds.w, sim.bounds.h) * 0.9 * cfg.dz);
+const gz = () => depth() * 0.97 - 3;   // the ground: what the overlay draws on, and where the 3D ground stands
 
 /* ---------- a day: the maze starts as one tile, the landing site, and grows where you plant ---------- */
 const keyIdx = (k) => SP().findIndex((s) => s.key === k);
@@ -457,7 +473,7 @@ const site = (name, x, y) => ({ name, x, y, biome: "landing", res: [], omen: nul
 function newDay() {
   const seed = (Math.random() * 1e9) >>> 0;
   if (window.EcoCore && EcoCore.reseed) EcoCore.reseed(seed);
-  if (cfg.dz0 == null) cfg.dz0 = cfg.dz; cfg.dz = cfg.dz0 * 0.64;                // a wider tank, the same depth of water
+  if (cfg.dz0 == null) cfg.dz0 = cfg.dz; cfg.dz = 640 / (FIELD.W * 0.9);   // a wider tank, 640 units of water over the ground
   sim = EcologySim.create(cfg);
   EcologySim.resize(sim, FIELD.W / 4, FIELD.W / 4);
   for (const k in sim.pop) sim.pop[k] = 0;                                         // empty: a habitat brings its own
@@ -493,6 +509,7 @@ function newDay() {
   if (has("mast")) raiseMast();
   G.probes.push({ type: "sonar", x: G.drone.x, y: G.drone.y, r: T.droneR, t: 0, nextPing: 0.4, fixed: true, carried: true });   // the drone's own sonar goes where it goes
   DIAL.rings = null; ui.logOpen = false; ui.full = false; $("miniFull").classList.remove("on"); for (const id of [...SHEETS, "end"]) $(id).hidden = true;
+  Garden3D.clearProbes(); Garden3D.setDay({ W: FIELD.W, cx, cy, R: FIELD.R, td: depth(), plantUnit: 26, regions: G.regions, home: G.home, towers: G.tiles.filter((t) => t.tower).map((t) => ({ ref: t, lin: t.tower.lin, x: t.x, y: t.y })) });
   say("DAY " + String(G.day).padStart(2, "0") + " · THE GARDEN HAS REGROWN · " + G.energy + " ENERGY");
 }
 // who lives in a habitat: three kinds from its pool
@@ -757,7 +774,7 @@ function tapAt(e) {
     tag(best.sp, best); return;
   }
   // no tool in hand: a tap on the tower or the outpost in reach opens it
-  if (G.act) { const o = G.act.kind === "tower" ? G.act.t : G.home, q = project(o.x, o.y, depth() * 0.45); if (q && Math.hypot(q[0] - sx, q[1] - sy) < 90) { if (G.act.kind === "tower") openTower(o); else openOutpost(); } }
+  if (G.act) { const o = G.act.kind === "tower" ? G.act.t : G.home, q = project(o.x, o.y, gz()); if (q && Math.hypot(q[0] - sx, q[1] - sy) < 90) { if (G.act.kind === "tower") openTower(o); else openOutpost(); } }
 }
 // a press that moves is the stick: the drone flies the way you drag, faster the further. One that does not move is a tap.
 {
@@ -1177,9 +1194,9 @@ function ringPts(x, y, r, z) {   // a tank-space circle at depth z, as points on
 }
 function ringPath(pts) { ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); ctx.closePath(); }
 // a tile's square on the screen (the tile centred at x, y), drawn in by `inset` tank units
-function tileQuad(x, y, _inset, r) { return ringPts(x, y, r || T.probeR, depth() * 0.45); }
+function tileQuad(x, y, _inset, r) { return ringPts(x, y, r || T.probeR, gz()); }
 function ringAt(x, y, r) {   // a tank-space circle on the screen: centre and radius in px
-  const zd = depth() * 0.45, c = project(x, y, zd), e = project(x + r, y, zd);
+  const zd = gz(), c = project(x, y, zd), e = project(x + r, y, zd);
   return c && e ? [c[0], c[1], Math.hypot(e[0] - c[0], e[1] - c[1])] : null;
 }
 /* The outpost, drawn in the landing tile as a plan of what stands there: a pad, and around it each module that has been built.
@@ -1250,7 +1267,7 @@ function drawMini() {
 }
 // the drone, drawn by Drone Forge's kit from the same parts: a Watcher, the kind that carries a sonar dish
 let DRONE = null, droneImg = null;
-function loadDrone() { try { const x = new XMLHttpRequest(); x.open("GET", DRONE_URL); x.responseType = "text"; x.onload = () => { try { DRONE = JSON.parse(x.responseText); } catch (e) { console.warn("drone parts unreadable", e); } }; x.send(); } catch (e) {} }
+function loadDrone() { try { const x = new XMLHttpRequest(); x.open("GET", DRONE_URL); x.responseType = "text"; x.onload = () => { try { DRONE = JSON.parse(x.responseText); window.__droneData = DRONE; if (window.__onDrone) window.__onDrone(); } catch (e) { console.warn("drone parts unreadable", e); } }; x.send(); } catch (e) {} }
 const DRONE_URL = "lib/drone-parts.json";
 function droneArt() {
   if (droneImg) return droneImg; droneImg = new Image();
@@ -1268,9 +1285,10 @@ function drawOverlay(time) {
   const holes = [];
   for (const p of G.probes) { const r = ringAt(p.x, p.y, p.r); if (r) holes.push([...r, p, 0]); }   // probes lift no fog: sonar shows through its pulses, census only as dots
   if (G.dive && G.dive.f) { const f = G.dive.f, r = ringAt(f.x, f.y, T.diveR); if (r) holes.push([...r, { type: "dive", pts: ringPts(f.x, f.y, T.diveR, (f.z || 0.5) * depth()), pts2: ringPts(f.x, f.y, T.diveR * 0.8, (f.z || 0.5) * depth()) }, 1]); }
-  for (const pl of G.pulses) { const pr = pulseR(pl), r = ringAt(pl.x, pl.y, pr); if (r) holes.push([...r, { type: "pulse", sq: tileQuad(pl.x, pl.y, 4, pl.r), pts: ringPts(pl.x, pl.y, pr, depth() * 0.45), pts2: ringPts(pl.x, pl.y, pr * 0.8, depth() * 0.45) }, 0.85 * pulseLit(pl)]); }
+  for (const pl of G.pulses) { const pr = pulseR(pl), r = ringAt(pl.x, pl.y, pr); if (r) holes.push([...r, { type: "pulse", sq: tileQuad(pl.x, pl.y, 4, pl.r), pts: ringPts(pl.x, pl.y, pr, gz()), pts2: ringPts(pl.x, pl.y, pr * 0.8, gz()) }, 0.85 * pulseLit(pl)]); }
   ctx.save();
-  ctx.fillStyle = "#161618"; ctx.fillRect(0, 0, cssW, cssH);   // nothing shows through outside what the drone can sense
+  // nothing shows through outside what the drone can sense. With the 3D ground the dark is a veil, not a wall: the ground and the towers show dimly, the creatures not at all (the frame draws none; the echoes do)
+  ctx.fillStyle = "#161618"; ctx.globalAlpha = Garden3D.ok && Garden3D.S.kit && !G.dive ? 0.62 : 1; ctx.fillRect(0, 0, cssW, cssH); ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = "destination-out";
   // each hole as its projected outline (true under a dive's tilted camera): a soft rim, then the solid middle
   ctx.fillStyle = "#000";
@@ -1290,12 +1308,12 @@ function drawOverlay(time) {
     const band = ctx.createRadialGradient(r[0], r[1], Math.max(0, r[2] - 26), r[0], r[1], r[2]);
     band.addColorStop(0, "rgba(232,176,74,0)"); band.addColorStop(1, `rgba(232,176,74,${(0.18 * a).toFixed(3)})`);
     ctx.fillStyle = band; ctx.beginPath(); ctx.arc(r[0], r[1], r[2], 0, Math.PI * 2); ctx.fill();
-    const wp = ringPts(pl.x, pl.y, pulseR(pl), depth() * 0.45);
+    const wp = ringPts(pl.x, pl.y, pulseR(pl), gz());
     ctx.strokeStyle = `rgba(232,176,74,${(0.9 * a).toFixed(3)})`; ctx.lineWidth = 1.5; if (wp) { ringPath(wp); ctx.stroke(); }
     ctx.restore();
   }
   // the garden: its edge, the ground's contours, what stands in it, and the drone
-  const zd = depth() * 0.45, P = (x, y) => project(x, y, zd), FC = FIELD.W / 2;
+  const zd = gz(), P = (x, y) => project(x, y, zd), FC = FIELD.W / 2;
   ctx.font = "500 8px 'IBM Plex Mono', monospace"; ctx.textBaseline = "middle";
   { const e = ringPts(FC, FC, FIELD.R, zd); if (e) { ctx.strokeStyle = "rgba(236,232,222,.3)"; ctx.lineWidth = 1.2; ringPath(e); ctx.stroke(); } }
   const unit = (x, y) => { const a = P(x, y), b = P(x + 100, y); return a && b ? Math.hypot(b[0] - a[0], b[1] - a[1]) / 100 : 0; };   // px per tank unit, at that place
@@ -1312,7 +1330,7 @@ function drawOverlay(time) {
   const stand = (img, x, y, hUnits, alpha) => { const f = P(x, y), u = unit(x, y); if (!f || !u || !img.complete || !img.naturalWidth) return null; const h = hUnits * u, w = h * img.naturalWidth / img.naturalHeight; ctx.globalAlpha = alpha; ctx.drawImage(img, f[0] - w / 2, f[1] - h, w, h); ctx.globalAlpha = 1; return [f, h]; };
   for (const t of G.tiles) {
     if (t.tower && t.tower.seen) {
-      const tw = t.tower, r = stand(tw.img, t.x, t.y, 620, tw.sealed ? 0.55 : 1), f = P(t.x, t.y);
+      const tw = t.tower, r = Garden3D.ok && Garden3D.S.kit ? null : stand(tw.img, t.x, t.y, 620, tw.sealed ? 0.55 : 1), f = P(t.x, t.y);
       if (f) { const lab = tw.sealed ? "SEALED" : tw.cracked ? "CRACKED" : "TOWER " + t.name; ctx.fillStyle = tw.sealed ? COL.green : tw.cracked ? COL.red : COL.amber; ctx.textAlign = "center"; ctx.fillText(lab, f[0], f[1] + 14); ctx.textAlign = "start";
         const rr = ringPts(t.x, t.y, 70, zd); if (rr) { ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 1; ringPath(rr); ctx.stroke(); } }
     }
@@ -1322,8 +1340,9 @@ function drawOverlay(time) {
   if (!G.dive) {
     const d = G.drone, f = P(d.x, d.y), u = unit(d.x, d.y), gr = ringPts(d.x, d.y, 34, zd), hd = P(d.x + Math.cos(d.ang) * 70, d.y + Math.sin(d.ang) * 70);
     if (f && gr) { ctx.strokeStyle = "rgba(232,176,74,.7)"; ctx.lineWidth = 1; ringPath(gr); ctx.stroke(); if (hd) { ctx.beginPath(); ctx.moveTo(f[0], f[1]); ctx.lineTo(hd[0], hd[1]); ctx.stroke(); }
-      const bob = Math.sin(time * 2.1) * 3, art = droneArt(), h = Math.max(64, 190 * u);
-      if (art.complete && art.naturalWidth) ctx.drawImage(art, f[0] - h / 2, f[1] - h * 0.95 + bob, h, h);
+      const bob = Math.sin(time * 2.1) * 3, h = Math.max(64, 190 * u), art = Garden3D.droneOk ? null : droneArt();
+      if (Garden3D.droneOk) { /* the 3D drone is drawn by Garden3D */ }
+      else if (art.complete && art.naturalWidth) ctx.drawImage(art, f[0] - h / 2, f[1] - h * 0.95 + bob, h, h);
       else { ctx.strokeStyle = COL.ink; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(f[0], f[1] - h * 0.45 + bob, h * 0.22, 0, 6.283); ctx.stroke(); }
       ctx.setLineDash([2, 4]); ctx.strokeStyle = "rgba(232,176,74,.4)"; ctx.beginPath(); ctx.moveTo(f[0], f[1]); ctx.lineTo(f[0], f[1] - h * 0.3 + bob); ctx.stroke(); ctx.setLineDash([]); }
   }
@@ -1334,9 +1353,9 @@ function drawOverlay(time) {
     if (p.type === "dive" || p.type === "pulse") continue;
     const c = p.type === "sonar" ? COL.amber : COL.green;
     // a probe's reach: a ring in its colour (a census's dashed; the drone's own, faint), a mark at its foot and its number
-    const rp = ringPts(p.x, p.y, p.r, depth() * 0.45);
+    const rp = ringPts(p.x, p.y, p.r, gz());
     ctx.strokeStyle = c; ctx.globalAlpha = p.carried ? 0.3 : 0.85; ctx.lineWidth = 1; ctx.setLineDash(p.type === "census" ? [4, 4] : []); if (rp) { ringPath(rp); ctx.stroke(); } ctx.setLineDash([]); ctx.globalAlpha = 1;
-    if (!p.fixed) { const m = project(p.x, p.y, depth() * 0.45); if (m) { ctx.fillStyle = c; ctx.fillRect(m[0] - 3, m[1] - 3, 6, 6); ctx.fillText((p.type === "sonar" ? "S" : "C") + p.id, m[0] + 8, m[1]); } }
+    if (!p.fixed) { const m = project(p.x, p.y, gz()); if (m) { ctx.fillStyle = c; ctx.fillRect(m[0] - 3, m[1] - 3, 6, 6); ctx.fillText((p.type === "sonar" ? "S" : "C") + p.id, m[0] + 8, m[1]); } }
   }
   // sonar: the hunts inside its rings, as lines
   for (const h of EcologySim.hunts(sim)) {
@@ -1405,6 +1424,23 @@ function drawOverlay(time) {
   if (G.health < 35) { ctx.fillStyle = `rgba(255,77,94,${(0.12 * (1 - G.health / 35)).toFixed(3)})`; ctx.fillRect(0, 0, cssW, cssH); }
 }
 
+/* ---------- the 3D: what a frame hands the ground, the machines, the drone and the probes ---------- */
+const SHAD = new Float32Array(5 * 96); let noFish = null;   // noFish: the sim with no creatures, for the frame
+function g3state(time, dt) {
+  const d = G.drone, W = sim.bounds.w, H = sim.bounds.h, fz = Garden3D.fz, probes = G.probes.filter((p) => !p.carried && (p.type === "sonar" || p.type === "census"));
+  const ccx = W / 2 + cam.panX, ccy = H / 2 + cam.panY, ys = Math.sin(cam.yaw * DEG), yc = Math.cos(cam.yaw * DEG), near = (a, b) => Math.hypot(a.x - ccx, a.y - ccy) - Math.hypot(b.x - ccx, b.y - ccy);
+  const lamps = [{ x: d.x, y: d.y, z: fz - 90, radius: 520 }, { x: G.home.x, y: G.home.y, z: fz - 120, radius: 420 }];
+  for (const p of probes.slice().sort(near).slice(0, 3)) lamps.push({ x: p.x, y: p.y, z: fz - 50, radius: p.r * 0.8 });
+  for (const t of G.tiles.filter((t) => t.tower && t.tower.seen).sort(near).slice(0, 3)) lamps.push({ x: t.x, y: t.y, z: fz - 170, radius: 380 });
+  // soft shadows: the drone, the probes, and the creatures nearest the view
+  let n = 0; const put = (x, y, r, a) => { if (n >= 96) return; SHAD[n * 5] = x; SHAD[n * 5 + 1] = y; SHAD[n * 5 + 2] = fz - 1; SHAD[n * 5 + 3] = r; SHAD[n * 5 + 4] = a; n++; };
+  put(d.x, d.y, 62, 0.55); for (const p of probes) put(p.x, p.y, 30, 0.45);
+  const fish = sim.fish.filter((f) => !f.dead && Math.hypot(f.x - ccx, f.y - ccy) < 900).sort(near).slice(0, 50); for (const f of fish) put(f.x, f.y, Math.max(14, EcologySim.bodyLen(sim, f) * 0.4), 0.3 * (0.4 + 0.6 * (f.z || 0.5)));
+  for (const p of probes) p.scan = p.type === "sonar" ? Math.max(0, 1 - (G.t - (p.nextPing - T.pingEvery)) / 0.9) : 0;
+  const own = G.probes.find((p) => p.carried); d.scan = own ? Math.max(0, 1 - (G.t - (own.nextPing - T.pingEvery)) / 0.9) : 0;
+  return { time, dt, ccx, ccy, ys, yc, lamps, shadows: SHAD, nShadows: n, push: [d.x, d.y, 150, 1], seen: (t) => t.tower && t.tower.seen, show: !G.dive && !G.over, drone: d, probes };
+}
+
 /* ---------- frame ---------- */
 let last = performance.now();
 let hudT = 1;
@@ -1420,7 +1456,9 @@ function frame(now) {
     const camera = { tilt: cam.tilt, yaw: cam.yaw, zoom: cam.zoom, panX: cam.panX, panY: cam.panY, z: cam.z };
     const opt = { sim, time: now / 1000, worldW: sim.bounds.w, worldH: sim.bounds.h, dpr, camera, render: { carcasses: true, glow: 1.2, snow: true, waterAlpha: 1, lit: G && G.dive ? 0.8 : undefined } };   // in a dive the near water is lit evenly, as a lamp would
     t0 = pt();
-    if (R) { EcologyRender.frame(R, opt); lastVP = EcologyRender.camera(R, opt).vp; }
+    const g3 = Garden3D.ok && G && Garden3D.S.kit ? g3state(now / 1000, dt) : null;
+    if (g3) { opt.under = (c) => Garden3D.under(c, g3); if (!G.dive) { if (!noFish || noFish._src !== sim) { noFish = Object.create(sim); Object.defineProperty(noFish, "fish", { value: [] }); noFish._src = sim; } opt.sim = noFish; } }   // the frame draws the ground; the creatures show only where a pulse has touched them
+    if (R) { EcologyRender.frame(R, opt); const c = EcologyRender.camera(R, opt); lastVP = c.vp; if (g3) { Garden3D.after(R, c, g3, glC); Garden3D.drawDrone(c, g3); } }
     PERF.base += pt() - t0; t0 = pt();
     if (R2 && G && !G.over && G.pinged.size) drawEcho(echoSim(), now / 1000, opt);
     PERF.echo += pt() - t0; t0 = pt();
@@ -1455,10 +1493,21 @@ function warmCores() {
 }
 $("loading").textContent = "SHAPING THE CREATURES";
 setTimeout(() => { warmCores(); $("loading").textContent = "READING THE KIT"; loadKit(() => { $("loading").hidden = true; showTitle(); requestAnimationFrame(frame); }); }, 30);
-window.__fp = { cam, PERF, ui, drawMini, dropProbe, FIELD, MINI, droneArt, regionAt, snapCam(full) { if (full != null) { ui.full = !!full; $("miniFull").classList.toggle("on", ui.full); } for (let i = 0; i < 80; i++) updateCam(0.05); }, MODULES, buildModule, openOutpost, ancientArt, wake, addOmen, endDay, newDay, LINS, openDial, turnTo, lockDial, get DIAL() { return DIAL; }, get R2() { return R2; }, get G() { return G; }, get sim() { return sim; }, get KIT() { return KIT; }, T, LINEAGES, guide,
-  zd: () => depth() * 0.45, tag, startDive, fileClaim, wake, endDay, addOmen, renderLog, openTower, project, centre,
+window.__fp = { Garden3D, g3state, gz, cam, PERF, ui, drawMini, dropProbe, FIELD, MINI, droneArt, regionAt, snapCam(full) { if (full != null) { ui.full = !!full; $("miniFull").classList.toggle("on", ui.full); } for (let i = 0; i < 80; i++) updateCam(0.05); }, MODULES, buildModule, openOutpost, ancientArt, wake, addOmen, endDay, newDay, LINS, openDial, turnTo, lockDial, get DIAL() { return DIAL; }, get R2() { return R2; }, get G() { return G; }, get sim() { return sim; }, get KIT() { return KIT; }, T, LINEAGES, guide,
+  zd: () => gz(), tag, startDive, fileClaim, wake, endDay, addOmen, renderLog, openTower, project, centre,
   advance(sec) { for (let i = 0; i < sec * 30 && G && !G.over; i++) step(1 / 30); } };   // for tests: run the game without drawing
 })();
+</script>
+<script type="module">
+import * as THREE from "three";
+import { mergeGeometries } from "../../packages/core/vendor/BufferGeometryUtils.js";
+import { makeKit } from "../../packages/kit/spine-kit.js";
+window.THREE = THREE;
+try { Garden3D.setKit(makeKit(THREE, mergeGeometries)); window.__kit3 = true; } catch (e) { console.warn("machines unavailable", e); }
+// the rig needs three.js, so it loads after it; the drone's parts come from the same file as the 2D sheet
+const rig = document.createElement("script"); rig.src = "lib/drone-rig.js";
+rig.onload = () => { const go = () => { Garden3D.initDrone(THREE, window.__droneData.parts, window.__droneData.pool, document.getElementById("gl")); window.__drone3 = Garden3D.droneOk; }; if (window.__droneData) go(); else window.__onDrone = go; };
+document.head.appendChild(rig);
 </script>
 </body>
 </html>

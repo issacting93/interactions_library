@@ -25,6 +25,8 @@ async def main():
         await pg.evaluate("__fp.snapCam()"); await pg.wait_for_timeout(2500)
         print("start", json.dumps(await pg.evaluate(ST)))
         print("drone art:", await pg.evaluate("(() => { const a = __fp.droneArt(); return [a.complete, a.naturalWidth]; })()"))
+        g3 = await pg.evaluate("(() => { const g = __fp.Garden3D; return { ok: g.ok, drone: g.droneOk, kit: !!g.S.kit, plants: g.S.stats.plants, towers: g.S.towers.filter(t => t.m).length }; })()")
+        print("3D:", json.dumps(g3)); assert g3["ok"] and g3["drone"] and g3["kit"] and g3["plants"] > 1000 and g3["towers"] == 3, g3
         await pg.screenshot(path=OUT + "/gd-1-start.png")
         # fly: hold a key, then a drag
         await pg.keyboard.down("d"); await pg.evaluate("__fp.advance(3)"); await pg.keyboard.up("d")
