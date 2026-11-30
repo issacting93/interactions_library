@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forge towers in 3D: Specimen shaders</title>
+<style>
+:root{color-scheme:dark}
+html,body{margin:0;height:100%;background:#0a0d11;color:#d7dde4;font:14px/1.4 system-ui,sans-serif;overflow:hidden}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#c:active{cursor:grabbing}
+.panel{position:fixed;left:12px;top:12px;max-height:calc(100vh - 48px);overflow:auto;background:rgba(14,18,23,.86);border:1px solid #232b34;border-radius:10px;padding:10px 12px;max-width:270px;backdrop-filter:blur(6px)}
+.panel h1{font-size:14px;margin:0 0 8px;color:#f2c36b;font-weight:600}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+button{background:#18202a;color:#cfd8e2;border:1px solid #2a3440;border-radius:7px;padding:6px 10px;font:inherit;cursor:pointer}
+button.on{background:#f2c36b;color:#1a1306;border-color:#f2c36b}
+label{display:flex;align-items:center;gap:8px;margin:6px 0;color:#aab4bf;font-size:12.5px}
+label span{min-width:74px} label b{min-width:34px;text-align:right;font-weight:500;color:#d7dde4;font-size:12px}
+.micro{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#7d8895}.sec{margin-top:6px}
+details{margin-top:8px;border-top:1px solid #232b34;padding-top:6px} summary{cursor:pointer;color:#9aa6b2;font-size:12px;letter-spacing:.06em;text-transform:uppercase}
+.pal{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}.pal label{flex-direction:column;align-items:flex-start;gap:2px;margin:0;font-size:11px}.pal input[type=color]{width:42px;height:28px;padding:0;border:1px solid #2a3440;border-radius:6px;background:none}
+[hidden]{display:none!important} input[type=range]{flex:1;min-width:0}
+#info{position:fixed;left:12px;bottom:10px;font-size:12px;color:#7d8895;pointer-events:none}
+#split{position:fixed;top:0;bottom:0;width:2px;background:#f2c36b;display:none;pointer-events:none}
+#knob{position:fixed;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;background:#f2c36b;color:#1a1306;display:none;align-items:center;justify-content:center;font-weight:700;cursor:ew-resize;touch-action:none}
+.tag{position:fixed;top:14px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#9aa6b2;display:none}
+#msg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#9aa6b2}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="split"></div><div id="knob">&#8596;</div><div class="tag" id="tl">Before</div><div class="tag" id="tr">After</div>
+<div class="panel">
+<h1>Forge tower studio</h1>
+<div class="micro">Kit forms</div><div class="row" id="towers"></div>
+<div class="micro">Massed towers · Tower Forge spec</div><div class="row" id="massed"></div>
+<div class="micro">Compose · rolled by rule, the seed explores</div><div class="row" id="compose"></div><div class="row"><button id="freeze">Keep this one</button></div>
+<div class="micro">Style mixer · blend four archetypes</div><div class="row"><button id="mix-on">Use mixer</button><button id="mix-rand">Randomize mix</button></div>
+<label class="sl"><span>Spire</span><input id="w-spire" type="range" min="0" max="1" step="0.05" value="0.65"><b id="v-w-spire">65%</b></label>
+<label class="sl"><span>Temple</span><input id="w-temple" type="range" min="0" max="1" step="0.05" value="0.35"><b id="v-w-temple">35%</b></label>
+<label class="sl"><span>Bastion</span><input id="w-bastion" type="range" min="0" max="1" step="0.05" value="0"><b id="v-w-bastion">0%</b></label>
+<label class="sl"><span>Relic</span><input id="w-relic" type="range" min="0" max="1" step="0.05" value="0"><b id="v-w-relic">0%</b></label>
+<label class="sl"><span>Vertical shift</span><input id="w-vshift" type="range" min="-1" max="1" step="0.05" value="0.25"><b id="v-w-vshift">+25%</b></label>
+<label class="sl"><span>Tiers</span><input id="w-tiers" type="range" min="1" max="5" step="1" value="3"><b id="v-w-tiers">3</b></label>
+<div class="micro">Frame · a structure round a tower</div><div class="row" id="frames"><button data-f="none">None</button><button data-f="ring">Halo ring</button><button data-f="gate">Gate</button><button data-f="cloister">Colonnade</button></div>
+<label class="sl"><span>Frame fracture</span><input id="fr-f" type="range" min="0" max="1" step="0.02" value="0"><b id="v-fr-f">0.00</b></label>
+<div class="row"><button id="joints" class="on">Joint collars on towers</button></div>
+<div class="micro">Structures · swept profiles, clean joints</div><div class="row" id="structs"></div>
+<div class="sec" id="struct" style="display:none"><div class="micro">Structure · rebuilds</div>
+<label class="sl"><span>Height</span><input id="st-h" type="range" min="0.7" max="1.5" step="0.02" value="1"><b id="v-st-h">1.00&times;</b></label>
+<label class="sl"><span>Span</span><input id="st-s" type="range" min="0.75" max="1.4" step="0.02" value="1"><b id="v-st-s">1.00&times;</b></label>
+<label class="sl"><span>Flute depth</span><input id="st-c" type="range" min="0" max="0.9" step="0.02" value="0.55"><b id="v-st-c">0.55</b></label>
+<label class="sl"><span>Fracture</span><input id="st-f" type="range" min="0" max="1" step="0.02" value="0.2"><b id="v-st-f">0.20</b></label></div>
+<details><summary>Paste a Tower Forge spec</summary><textarea id="spec" spellcheck="false" style="width:100%;height:90px;background:#0d1218;color:#cfd6df;border:1px solid #2a3340;border-radius:6px;font:11px ui-monospace,monospace" placeholder="Tower Forge › Code › Copy, then paste the JSON here"></textarea><div class="row"><button id="spec-load">Build from this</button><button id="spec-copy">Copy current spec</button></div><div id="spec-err" class="micro"></div></details>
+<div class="row"><button id="seed-less">&minus;</button><button id="seed-o" disabled style="min-width:56px">01</button><button id="seed-more">+</button></div>
+<div class="row"><button data-d="0.6">Light</button><button data-d="1" class="on">Normal</button><button data-d="1.5">Full</button></div>
+<div class="row"><button id="refine" class="on">Refined design</button></div>
+<div class="sec"><div class="micro">Shape · rebuilds <span id="shape-for"></span></div><div class="row" id="smode"><button data-sm="">As drawn</button><button data-sm="plate">Plate</button><button data-sm="blade">Blade</button><button data-sm="belly">Belly</button></div>
+<label class="sl"><span>Thickness</span><input id="sthick" type="range" min="0.3" max="2.2" step="0.05" value="1"><b id="v-sthick">1.0&times;</b></label>
+<label class="sl"><span>Rise cap</span><input id="srise" type="range" min="0.5" max="4" step="0.1" value="1.5"><b id="v-srise">1.5&times;</b></label>
+<label class="sl"><span>Depth (all)</span><input id="sdepth" type="range" min="0.3" max="2.5" step="0.05" value="1.3"><b id="v-sdepth">1.30</b></label>
+<label class="sl"><span>Inner shapes</span><input id="sinner" type="range" min="-1" max="1" step="0.05" value="0.6"><b id="v-sinner">0.60</b></label>
+<label class="sl"><span>Crease depth</span><input id="screase" type="range" min="0" max="1" step="0.05" value="0.5"><b id="v-screase">0.50</b></label></div>
+<div class="row" id="modes"><button data-m="split" class="on">Compare</button><button data-m="before">Before</button><button data-m="after">After</button></div>
+<div class="sec"><div class="micro">Joins (all parts)</div><label class="sl"><span>Blend to wall</span><input id="jblend" type="range" min="0" max="1" step="0.05" value="0.85"><b id="v-jblend">85%</b></label><label class="sl"><span>Rim from joins</span><input id="jrim" type="range" min="0" max="1" step="0.05" value="1"><b id="v-jrim">100%</b></label><label class="sl"><span>Foot shadow</span><input id="jfoot" type="range" min="0" max="1" step="0.05" value="0.5"><b id="v-jfoot">50%</b></label></div>
+<div class="sec"><div class="micro">Edit part</div><div class="row" id="parts"></div><div class="row"><button id="solo">Show only this part</button><button id="mixed">Reset to saved look</button></div></div>
+<div class="sec"><div class="micro">Material</div><div class="row" id="mats"></div></div>
+<label class="sl" id="l-vein"><span id="n-vein">Veins</span><input id="vein" type="range" min="0" max="1" step="0.05"><b id="v-vein"></b></label><label class="sl" id="l-vsize"><span id="n-vsize">Vein size</span><input id="vsize" type="range" min="0.25" max="3" step="0.05"><b id="v-vsize"></b></label><div class="row"><button id="vshuffle">Shuffle veins</button></div><label class="sl" id="l-opac"><span id="n-opac">Opacity</span><input id="opac" type="range" min="0.05" max="1" step="0.05"><b id="v-opac"></b></label><label class="sl" id="l-emis"><span id="n-emis">Emissive</span><input id="emis" type="range" min="0" max="1" step="0.05"><b id="v-emis"></b></label><label class="sl" id="l-fres"><span id="n-fres">Fresnel</span><input id="fres" type="range" min="0" max="1" step="0.05"><b id="v-fres"></b></label>
+<div id="g-stone"><div class="row" id="pat"><button data-p="0">Cobble</button><button data-p="1">Laid blocks</button></div><label class="sl" id="l-size"><span id="n-size">Stone size</span><input id="size" type="range" min="0.3" max="3" step="0.05"><b id="v-size"></b></label><label class="sl" id="l-rough"><span id="n-rough">Roughness</span><input id="rough" type="range" min="0" max="1" step="0.05"><b id="v-rough"></b></label></div>
+<details open><summary>Overgrowth</summary><div class="row" id="grows"></div><label class="sl" id="l-growa"><span id="n-growa">Amount</span><input id="growa" type="range" min="0" max="1" step="0.05"><b id="v-growa"></b></label><label class="sl" id="l-growp"><span id="n-growp">Clumping</span><input id="growp" type="range" min="0" max="1" step="0.05"><b id="v-growp"></b></label><div class="pal" id="gpal"></div></details>
+<details><summary>Painted</summary><label class="sl" id="l-paint"><span id="n-paint">Paint</span><input id="paint" type="range" min="0" max="1" step="0.05"><b id="v-paint"></b></label><label class="sl" id="l-psteps"><span id="n-psteps">Steps</span><input id="psteps" type="range" min="2" max="6" step="1"><b id="v-psteps"></b></label><label class="sl" id="l-pbrush"><span id="n-pbrush">Brush</span><input id="pbrush" type="range" min="0.3" max="3" step="0.05"><b id="v-pbrush"></b></label><label class="sl" id="l-pwob"><span id="n-pwob">Wobble</span><input id="pwob" type="range" min="0" max="1" step="0.05"><b id="v-pwob"></b></label><label class="sl" id="l-ptemp"><span id="n-ptemp">Warmth</span><input id="ptemp" type="range" min="0" max="1" step="0.05"><b id="v-ptemp"></b></label><label class="sl" id="l-pdet"><span id="n-pdet">Detail</span><input id="pdet" type="range" min="0" max="1" step="0.05"><b id="v-pdet"></b></label><label class="sl" id="l-pout"><span id="n-pout">Outline</span><input id="pout" type="range" min="0" max="1" step="0.05"><b id="v-pout"></b></label></details>
+<details open><summary>Colours</summary><div class="pal" id="pal"></div><div class="row"><button id="pal-reset">Reset</button><button id="pal-copy">Copy look</button></div></details>
+<div class="row"><button id="cam-hero">Hero low</button><button id="cam-34">3/4</button><button id="cam-elev">Elevation</button></div>
+<div class="row"><button id="collar-hl" class="on">Collars highlighted</button><button id="fig" class="on">1.8 m figure</button></div>
+<div class="row"><button id="spin" class="on">Auto-rotate</button><button id="reset">Reset view</button></div>
+</div>
+<div id="info">Drag to orbit · wheel or pinch to zoom · drag the handle to compare</div>
+<div id="msg">Loading towers…</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>window.KIT_URL = "parts.json";</script>
+<script src="https://cdn.jsdelivr.net/npm/delaunator@5.0.0/delaunator.min.js"></script>
+<script src="js/kit-utils.js"></script><script src="js/creature-arch.js"></script><script src="js/part-solid.js"></script><script src="js/spire-generator.js"></script><script src="js/creature-spire.js"></script><script src="js/spire-solid.js"></script><script src="js/spire-wall.js"></script><script src="js/tower-mass.js"></script><script src="js/tower-sweep.js"></script><script src="js/structure-mass.js"></script><script src="js/tower-compose.js"></script><script src="js/tower-mixer.js"></script>
+<script>
+const STONE_GL = `
+// ---- stone (Golem) and overgrowth: 3D noise in highp, the same text in the vertex shader (lumps) and the fragment shader (colour, bump),
+// so a lump and the stone drawn on it line up. p is where on the body at rest, in stone sizes; sd a seed ----
+highp float gh3(highp vec3 p, highp float sd) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7)) + sd * 17.0) * 43758.5453); }
+highp float gn3(highp vec3 p, highp float sd) { highp vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(gh3(i, sd), gh3(i + vec3(1.0, 0.0, 0.0), sd), f.x), mix(gh3(i + vec3(0.0, 1.0, 0.0), sd), gh3(i + vec3(1.0, 1.0, 0.0), sd), f.x), f.y),
+             mix(mix(gh3(i + vec3(0.0, 0.0, 1.0), sd), gh3(i + vec3(1.0, 0.0, 1.0), sd), f.x), mix(gh3(i + vec3(0.0, 1.0, 1.0), sd), gh3(i + vec3(1.0, 1.0, 1.0), sd), f.x), f.y), f.z); }
+highp float gf3(highp vec3 p, highp float sd) { return gn3(p, sd) * 0.55 + gn3(p * 2.1 + 3.7, sd) * 0.3 + gn3(p * 4.3 + 9.1, sd) * 0.15; }
+// stones: x how far into its stone from the seam (0 in the seam), y which stone (0 to 1), z how far from the stone's own middle
+highp vec3 stones(highp vec3 p, highp float sd) { highp vec3 c = floor(p); highp float d1 = 9.0, d2 = 9.0, id = 0.0;
+  for (int k = -1; k <= 1; k++) for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { highp vec3 o = c + vec3(float(i), float(j), float(k));
+    highp vec3 pt = o + 0.15 + 0.7 * vec3(gh3(o, sd), gh3(o + 7.3, sd), gh3(o + 3.1, sd)); highp float d = length(p - pt);
+    if (d < d1) { d2 = d1; d1 = d; id = gh3(o + 2.1, sd); } else if (d < d2) d2 = d; }
+  return vec3(d2 - d1, id, d1); }
+// how high a stone stands (0 in a seam, 1 on its crown), its edge chipped
+highp float stoneH(highp vec3 st, highp vec3 p, highp float sd) { return smoothstep(0.0, 0.45, st.x + (gn3(p * 3.0, sd) - 0.5) * 0.14); }`;
+const LOOK = `
+uniform vec3 uLd; uniform float uCourse;
+
+uniform float uTint; uniform vec3 uPal[5]; uniform highp float uTimeL; uniform float uMat, uPat, uSeedL, uVein, uFres, uOpac, uEmis, uVSize, uGrain, uRough, uGrow, uGrowA, uGrowP; uniform vec3 uGrowC[2]; uniform highp float uSeedG; uniform float uPaint, uPaintS, uPaintB, uPaintW, uPaintT, uPaintD, uPaintO;   // golem: uGrain the stones' size (1 as designed), uRough how rough. Overgrowth on any material: uGrow 0 none, 1 moss, 2 frost, 3 rust, 4 fungus; uGrowA how much, uGrowP how clumped; uGrowC its colour and its tip's
+// set by the caller before look(): where on the body at rest (across, signed; along; height off the body; in body lengths), the body's own up (1 on its back) and the point in the world
+vec3 lkP = vec3(0.0); float lkUp = 0.0, lkEdge = 0.0; highp vec3 lkW = vec3(0.0);   // lkEdge: 1 at the rim of a part (a core knows it from its height; a walker's solid does not, and gives 0)
+${STONE_GL}
+// laid blocks, in the same terms as stones(): x how far into its block from the joint, y which block, z how far from its middle. Courses run round the drum (arc length
+// at this radius) and are staggered; on a flat top they run along x. Not in the repo yet: a candidate for ecology-render's STONE_GL.
+highp vec3 masonry(highp vec3 P, vec3 n, highp float sd) {
+  highp float rr = max(floor(length(P.xz) * 2.0 + 0.5) * 0.5, 0.5), row, fy, bl, x, col, fx; highp vec2 uv;
+  if (abs(n.y) > 0.7) { uv = P.xz; row = floor(uv.y / 0.6); bl = 1.3 + 0.9 * gh3(vec3(row, 1.7, 4.0), sd); x = uv.x / bl + gh3(vec3(row, 3.1, 0.0), sd) * 4.0; }
+  else {   // round a drum: a whole number of bricks in every course, so the ring closes with no odd joint; each course turned by its own amount
+    uv = vec2(atan(P.z, P.x), P.y); row = floor(uv.y / 0.6);
+    highp float N = max(6.0, floor(6.2832 * rr / (1.3 + 0.9 * gh3(vec3(row, 1.7, 4.0), sd)) + 0.5));
+    bl = 6.2832 * rr / N; x = uv.x / 6.2832 * N + gh3(vec3(row, 3.1, 0.0), sd) * 4.0; }
+  fy = fract(uv.y / 0.6); col = floor(x); fx = fract(x);
+  if (abs(n.y) <= 0.7) { highp float N2 = max(6.0, floor(6.2832 * rr / (1.3 + 0.9 * gh3(vec3(row, 1.7, 4.0), sd)) + 0.5)); col = mod(col, N2); }
+  highp float d = min(min(fx, 1.0 - fx) * bl, min(fy, 1.0 - fy) * 0.6) + (gn3(vec3(abs(n.y) > 0.7 ? uv : vec2(uv.x * rr, uv.y), 3.0) * 3.0, sd) - 0.5) * 0.1;
+  return vec3(d, gh3(vec3(col, row, 7.0), sd), length(vec2((fx - 0.5) * bl, (fy - 0.5) * 0.6))); }
+float lh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7)) + uSeedL * 17.0) * 43758.5453); }
+float ln2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(lh(i), lh(i + vec2(1.0, 0.0)), f.x), mix(lh(i + vec2(0.0, 1.0)), lh(i + vec2(1.0, 1.0)), f.x), f.y); }
+float lfbm(vec2 p) { return ln2(p) * 0.55 + ln2(p * 2.1 + 3.7) * 0.3 + ln2(p * 4.3 + 9.1) * 0.15; }
+float ridge(vec2 p) { return abs(lfbm(p) * 2.0 - 1.0); }
+float pattern(vec2 q) {
+  if (uPat < 0.5) return 0.0;
+  if (uPat < 1.5) {   // spots: one in about every other cell of a grid, each its own size
+    vec2 g = q * 20.0, c = floor(g); float best = 1.0;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 o = c + vec2(float(i), float(j)), pt = o + vec2(lh(o), lh(o + 7.3)); best = min(best, mix(1.0, length(g - pt) / (0.22 + 0.3 * lh(o + 1.7)), step(0.5, lh(o + 3.1)))); }
+    return 1.0 - smoothstep(0.7, 1.0, best); }
+  if (uPat < 2.5) return smoothstep(0.5, 0.72, 0.5 + 0.5 * sin(q.y * 30.0 + lfbm(q * vec2(7.0, 3.0)) * 4.0 + q.x * 5.0));   // bands across the body, wavering
+  if (uPat > 3.5) { vec2 v = q / max(0.15, uVSize);
+    if (uPat < 4.5) return smoothstep(0.56, 0.59, lfbm(v * vec2(3.0, 2.2) + uSeedL * 0.37)) * (1.0 - smoothstep(0.1, 0.13, abs(q.x))) * (1.0 - smoothstep(0.66, 0.72, q.y));   // koi: a few large patches, not mirrored (q.x is signed for this one), on the body only: the fins and tail stay plain
+    vec2 g = v * vec2(24.0, 30.0); float row = floor(g.y); g.x += mod(row, 2.0) * 0.5; vec2 c = fract(g) - vec2(0.5, 0.0);   // scales: overlapping arcs in offset rows,
+    float d = length(c * vec2(1.0, 1.2)); return smoothstep(0.36, 0.44, d) * (1.0 - smoothstep(0.48, 0.56, d)); }          // each open toward the tail
+  vec2 v = q / max(0.15, uVSize);
+  return 1.0 - smoothstep(0.0, 0.03 + 0.14 * uVein, min(ridge(v * 13.0), ridge(v * 29.0 + 4.2) * 1.7));                                   // veins: the creases of a noise
+}
+vec4 look(vec3 n, vec3 V, vec2 q, float dim) {
+  vec3 Ld = normalize(uLd); float pat0 = pattern(q) * min(1.0, uVein * 1.7);
+  // stone and growth come first: their height tilts the surface before it is lit
+  bool golem = uMat > 4.5 && uMat < 5.5; highp vec3 P = lkP * 9.0 * uGrain, st = vec3(1.0, 0.0, 0.5); float crack = 0.0, hs = 1.0, rgh = 0.5, H = 0.0;
+  if (golem) { st = uCourse > 0.5 ? masonry(P, n, uSeedG) : stones(P, uSeedG); crack = (1.0 - smoothstep(0.0, 0.04 + 0.22 * uVein, st.x)) * min(1.0, 0.3 + uVein * 2.0); hs = stoneH(st, P, uSeedG); rgh = gf3(P * 2.0, uSeedG);
+    H = hs * 0.7 + (rgh - 0.5) * 0.5 * uRough + (gn3(P * 9.0, uSeedG) - 0.5) * 0.08 * uRough; }
+  float up = clamp(lkUp, 0.0, 1.0), crev = golem ? crack : pat0, m = 0.0, gfz = 0.5, cap = 0.0;
+  if (uGrow > 0.5 && uGrowA > 0.001) {
+    float clump = gf3(P * 0.7 + 11.0, uSeedG), field; gfz = gn3(P * 7.0 + 5.0, uSeedG);
+    if (uGrow < 1.5) field = up * 0.6 + crev * 0.45 + (clump - 0.5) * (0.3 + 0.9 * uGrowP) + (gfz - 0.5) * 0.14;                                   // moss: on its back and in the cracks, a fuzzy edge
+    else if (uGrow < 2.5) field = lkEdge * 0.55 + crev * 0.5 + up * 0.2 + (clump - 0.5) * (0.35 + 0.9 * uGrowP) + (gfz - 0.5) * 0.04;          // frost: from the edges in, and in the cracks
+    else if (uGrow < 3.5) field = crev * 0.7 + lkEdge * 0.45 + 0.1 + (gf3(P * vec3(1.6, 1.6, 0.3) + 2.0, uSeedG) - 0.5) * (0.4 + 0.8 * uGrowP);      // rust: out of the seams and edges, in streaks
+    else { highp vec3 fs = stones(P * 0.8 + 17.0, uSeedG + 3.0); cap = 1.0 - smoothstep(0.18, 0.42, fs.z); field = cap * 0.55 + up * 0.2 + crev * 0.3 + (clump - 0.5) * (0.4 + 0.9 * uGrowP); }   // fungus: caps in clusters
+    float t = 1.3 - uGrowA * 1.55, soft = uGrow < 1.5 ? 0.16 : uGrow < 2.5 ? 0.05 : 0.1;
+    m = smoothstep(t, t + soft, field) * smoothstep(0.0, 0.04, uGrowA);
+    H += m * (uGrow < 1.5 ? 0.3 + gfz * 0.4 : uGrow < 2.5 ? 0.15 + 0.3 * step(0.55, gn3(P * 14.0, uSeedG)) : uGrow < 3.5 ? 0.1 * gfz : 0.5 * cap); }
+  if (golem || m > 0.0) {   // the bump: the height above tilts the normal (the surface gradient, from screen-space derivatives), scaled to the stones' size in the world
+    highp vec3 dpx = dFdx(lkW), dpy = dFdy(lkW); float wpp = (length(dpx) + length(dpy)) / max(1e-6, length(dFdx(P)) + length(dFdy(P)));
+    float Hw = H * wpp * (golem ? 0.16 : 0.1), hx = dFdx(Hw), hy = dFdy(Hw); vec3 r1 = cross(dpy, n), r2 = cross(n, dpx); float det = dot(dpx, r1);
+    vec3 nb = normalize(abs(det) * n - sign(det) * (hx * r1 + hy * r2)); if (abs(det) > 1e-12) n = nb; }
+  float d = max(0.0, dot(n, Ld)), ndv = max(0.0, dot(n, V)), fr = pow(1.0 - ndv, 2.6), wrap = d * 0.75 + 0.25 * (0.5 - 0.5 * n.z);
+  float pat = pat0, koi = step(3.5, uPat) * step(uPat, 4.5), rim = pow(1.0 - ndv, 3.0) * uFres, spec = pow(max(0.0, dot(reflect(-Ld, n), V)), 26.0), a = 1.0; vec3 body = mix(uPal[0], uPal[4], pat * mix(uMat > 0.5 && uMat < 1.5 ? 0.55 : 0.8, 0.96, koi)), c;   // koi patches are solid colour
+  if (uMat < 0.5) { float w = dot(n, Ld) * 0.5 + 0.5; c = mix(uPal[1], body, smoothstep(0.1, 0.95, w)) + uPal[2] * pow(1.0 - ndv, 1.6) * 0.55; }   // plain: matte, no highlight; a soft sheen of the glow colour toward the edge, like velvet
+  else if (uMat < 1.5) {   // skin: one soft mass. Light wraps round it, turns warm where it goes to shade, and pores show only in strong light
+    float w = dot(n, Ld) * 0.5 + 0.5, lit = smoothstep(0.6, 0.95, w); vec3 fl = mix(body, body * 0.78 + uPal[2] * 0.22, lfbm(q * 9.0));
+    c = mix(uPal[1], fl, smoothstep(0.15, 1.0, w)); c += mix(uPal[4], vec3(0.6, 0.1, 0.06), 0.55) * smoothstep(0.2, 0.46, w) * (1.0 - smoothstep(0.46, 0.8, w)) * 0.4;
+    c *= 1.0 - 0.2 * ln2(q * 240.0) * lit; c += spec * 0.1 * lit + uPal[2] * fr * 0.22; }
+  else if (uMat < 2.5) {   // glass: clear face-on, bright at the rim; the pattern and a slow noise are where it is denser
+    a = clamp((0.08 + 0.5 * pat + 0.22 * lfbm(q * 5.0)) * 0.7 + fr * 0.95, 0.0, 1.0);
+    c = mix(body * 0.7, uPal[2], fr) + spec * 0.7 + uPal[2] * fr * fr * 0.6;
+    if (uTint > 0.0) { a = max(a, uTint * (0.62 + 0.3 * pat)); c = mix(c, body * (1.35 + 0.5 * fr), uTint * 0.9); } }   // tint: a coloured glass, not a clear one; the body colour shows through it
+  else if (uMat < 3.5) {   // ember: dark, and lit from inside along the pattern (or along veins of its own), a pulse running down the body
+    float pulse = 0.5 + 0.5 * sin(q.y * 9.0 - uTimeL * 1.6), vein = uPat > 0.5 ? pat : 1.0 - smoothstep(0.0, 0.12, ridge(q * 12.0));
+    c = mix(uPal[1] * 0.5, uPal[1] * 1.7 + uPal[0] * 0.14, wrap) + uPal[2] * vein * (0.5 + 1.0 * pulse * pulse) + uPal[4] * fr * 0.5; }
+  else if (uMat < 4.5) {   // shell: a beetle's back. Dark face-on, and the colour it shows turns with the angle of view: body, then accent, then glow at the edge
+    float th = ndv * 1.6 + lfbm(q * 6.0) * 0.5; vec3 film = mix(body, uPal[4], smoothstep(0.25, 0.75, 0.5 + 0.5 * sin(th * 6.2831))); film = mix(film, uPal[2], pow(1.0 - ndv, 1.5));
+    c = mix(uPal[1], film, 0.3 + 0.7 * wrap) * (0.55 + 0.75 * fr) + pow(spec, 3.0) * 0.5; }
+  else if (uMat < 5.5) {   // golem: stones, each its own tone between body and accent and rough within, sunk at the seams. Shade is the crevice; glow is what lights the cracks (Emissive)
+    vec3 rock = mix(uPal[0], uPal[4], clamp(st.y * 0.7 + (rgh - 0.5) * 0.5 * uRough, 0.0, 1.0)); rock *= 1.0 + (gn3(P * 9.0, uSeedG) - 0.5) * 0.35 * uRough;
+    float w = dot(n, Ld) * 0.5 + 0.5; c = mix(uPal[1], rock, smoothstep(0.08, 0.95, w)) * mix(0.5, 1.0, hs);   // the low edge of a stone darker, as if shadowed by the next
+    c = mix(c, uPal[1] * 0.6, crack * 0.8) + spec * 0.12 * (1.0 - uRough) * hs; }
+  else {   // energy: a clear shell with a hot rim, thin ribbons arcing round it like orbits, and light streaming off toward the tail. Blended additively. Colour runs body (head) to glow to accent (tail); Veins is the ribbons, Stone size their scale, Roughness the streaming
+    float gz = clamp(lkP.y * 0.9 + 0.5, 0.0, 1.0), fre = pow(1.0 - ndv, 2.6), rb = 0.0, tt = uTimeL;
+    for (int i = 0; i < 3; i++) { float fi = float(i);
+      vec3 ax = normalize(vec3(sin(tt * 0.23 + fi * 2.1), cos(tt * 0.17 + fi * 1.3), 0.6 + 0.4 * sin(fi * 3.0 + tt * 0.1)));                          // each ribbon's own axis, turning slowly
+      float f = dot(n, ax) * (2.6 + fi * 1.1) * uGrain + tt * 0.12 * (1.0 + fi), line = 1.0 - smoothstep(0.0, 0.05 + 0.025 * fi, abs(fract(f) - 0.5));
+      float gate = smoothstep(0.38, 0.66, gn3(n * 2.2 + tt * 0.15 + fi * 5.0, uSeedG + fi));                                                       // a ribbon fades in and out along its length
+      rb += line * gate * (0.55 + 0.45 * fre + 0.4 * (1.0 - ndv)); }
+    rb *= min(1.6, uVein * 1.6);
+    highp vec3 wp = vec3(lkP.x * 7.0 * uGrain, lkP.y * 1.5 - tt * 0.9, lkP.z * 7.0 * uGrain);                                                    // streaming: noise stretched along the body and carried toward the tail
+    float wf = gf3(wp, uSeedG + 1.0), wisp = smoothstep(0.42, 0.82, wf) * smoothstep(0.15, 1.0, gz) * uRough * 1.4, core = smoothstep(0.7, 0.95, wf) * uRough;
+    vec3 grad = mix(uPal[0], mix(uPal[2], uPal[4], smoothstep(0.7, 1.0, gz)), smoothstep(0.0, 0.6, gz));   // violet at the head, blue through the middle, pink only at the very tail
+    c = grad * (0.35 + 0.4 * lfbm(q * 4.0 + tt * 0.1)) + mix(uPal[2], uPal[4], smoothstep(0.7, 1.0, gz)) * fre * 1.1
+      + (mix(uPal[2], vec3(1.0), 0.15) * rb + mix(uPal[4], uPal[2], 0.3) * wisp * 0.8 + vec3(1.0) * core * 0.12) * 0.9;
+    c = 1.0 - exp(-c * 1.1);   // many plates overlap and the light adds up: keep the hue as it climbs, rather than clipping to white
+    a = clamp(0.05 + 0.2 * lfbm(q * 3.0) + fre * 0.6 + rb * 0.55 + wisp * 0.45, 0.0, 0.85); }
+  if (m > 0.0) {   // overgrowth, over whatever the material is
+    float w = dot(n, Ld) * 0.5 + 0.5; vec3 gc;
+    if (uGrow < 1.5) { gc = mix(uGrowC[0], uGrowC[1], clamp(gfz * 0.9 + up * 0.35 - 0.25, 0.0, 1.0)) * mix(0.42, 1.0, smoothstep(0.0, 0.85, w)); gc += uGrowC[1] * pow(1.0 - ndv, 2.0) * 0.22; }   // moss: light wraps it, a velvet sheen of the tip colour
+    else if (uGrow < 2.5) { gc = mix(uGrowC[0], uGrowC[1], gfz) * mix(0.5, 1.0, w); gc += vec3(1.0) * step(0.93, gh3(floor(P * 24.0), uSeedG)) * pow(max(0.0, dot(reflect(-Ld, n), V)), 6.0) * 0.8 + uGrowC[1] * fr * 0.3; }   // frost: glints
+    else if (uGrow < 3.5) { gc = mix(uGrowC[0], uGrowC[1], gf3(P * 3.0 + 1.0, uSeedG)) * mix(0.35, 1.0, w); }   // rust: matte
+    else { gc = mix(uGrowC[0], uGrowC[1], cap) * mix(0.45, 1.0, w) + uGrowC[1] * (fr * 0.25 + uEmis * 0.6 * cap); }   // fungus: pale caps, lit from inside by Emissive
+    c = mix(c, gc, m); a = mix(a, 1.0, m); }
+  float ink = 0.0;
+  if (uPaint > 0.001) {   // painted: the light broken into a few flat steps whose edges follow brush strokes; warm where it is lit and cool in shade, across one hard line; dabs and scratches inside a step; a rim of light on the lit side and an ink line on the other; the strokes are dealt again eight times a second (uPaintW)
+    highp vec3 Q = lkP * (26.0 / max(0.2, uPaintB)); float tk = floor(uTimeL * 8.0) * 1.7 * uPaintW;
+    float s1 = gf3(Q * vec3(1.0, 0.22, 1.0) + tk, uSeedG + 5.0), s2 = gn3(Q * vec3(0.35, 1.4, 0.35) * 2.0 + 7.0 - tk, uSeedG + 9.0);   // long strokes along the body, short ones across
+    float lum = max(1e-4, dot(c, vec3(0.299, 0.587, 0.114))), f = sqrt(lum) * uPaintS + (s1 - 0.5) * 1.1 + (s2 - 0.5) * 0.4, aa = clamp(fwidth(f) * 1.5, 0.01, 0.5);
+    float ql = (floor(f) + smoothstep(0.5 - aa, 0.5 + aa, fract(f))) / uPaintS; ql = max(0.02, ql * ql);
+    vec3 cp = c * (ql / lum); cp = mix(vec3(dot(cp, vec3(0.299, 0.587, 0.114))), cp, 1.25) * (1.0 + (s2 - 0.5) * 0.22);   // a little more colour, each stroke its own value
+    float litW = smoothstep(0.47, 0.53, dot(n, Ld) * 0.5 + 0.5 + (s1 - 0.5) * 0.3);                                        // the line between light and shade, its edge a brush's
+    cp *= mix(vec3(1.0), mix(vec3(0.7, 0.9, 1.32), vec3(1.22, 1.04, 0.78), litW), uPaintT);                               // warm light, cool shade
+    float d1 = gn3(Q * vec3(2.6, 0.6, 2.6) + 13.0 + tk, uSeedG + 2.0), d2 = gn3(Q * vec3(7.0, 0.35, 7.0) + 3.0 - tk, uSeedG + 4.0);
+    cp *= 1.0 + (smoothstep(0.62, 0.66, d1) - (1.0 - smoothstep(0.32, 0.36, d1))) * 0.18 * uPaintD;                        // dabs: a lighter or darker touch inside a step
+    cp += cp * (1.0 - smoothstep(0.0, 0.035, abs(d2 - 0.5))) * 0.4 * uPaintD * (0.3 + 0.7 * litW);                         // scratches: thin dry strokes along the body
+    cp = mix(cp, uPal[1] * 0.5, smoothstep(0.42, 0.16, ndv + (s1 - 0.5) * 0.25) * 0.8 * (1.0 - litW));                    // the edge turning away in shade, painted dark
+    cp += mix(vec3(1.0), uPal[0], 0.4) * step(0.55, spec + (s1 - 0.5) * 0.35) * 0.3 * (1.0 - m);                           // a highlight laid on in one stroke
+    c = mix(c, max(cp, 0.0), uPaint);
+    rim = mix(rim, smoothstep(0.34, 0.4, pow(1.0 - ndv, 3.0) + (s1 - 0.5) * 0.22) * litW * uFres * 0.9, uPaint);           // the rim light: one hard band, on the lit side only
+    float eT = 1.0 - 0.8 * uPaintO, nT = 0.08 + 0.3 * uPaintO;                                                             // the ink line: at a part's rim (a core knows it) and where the surface turns from the eye; the lit side keeps its rim light instead
+    ink = max(smoothstep(eT, eT + 0.15, lkEdge + (s1 - 0.5) * 0.2), 1.0 - smoothstep(nT - 0.05, nT, ndv + (s2 - 0.5) * 0.1)) * (1.0 - 0.85 * litW) * step(0.001, uPaintO) * uPaint; }
+  c += (golem ? uPal[0] * 0.9 : mix(uPal[2], vec3(1.0), 0.25)) * rim * 1.5 * (1.0 - 0.8 * m); a = min(1.0, a + rim * 0.6);   // a golem's rim is lit stone, not its crack glow; growth takes little rim
+  if (golem) { float pulse = 0.5 + 0.5 * sin(lkP.y * 9.0 - uTimeL * 1.6); c += uPal[2] * crack * (1.0 - m) * uEmis * (1.0 + 1.4 * pulse * pulse) + mix(body, uPal[2], 0.55) * uEmis * 0.12; }   // a golem glows in its cracks, a pulse running down them
+  else c += mix(body, uPal[2], 0.55) * uEmis * 1.3 * (1.0 - m); a *= uOpac;   // growth covers the glow under it   // emissive: its own light, the same in shade as in light; opacity last   // Fresnel: the edge turning away from the eye takes the glow colour
+  c = mix(c, uPal[1] * 0.3, ink); a = max(a, ink * uOpac);   // the ink line lies over everything, glass too
+  return vec4(c * (0.55 + 0.45 * dim), a);
+}`;
+const VS = `varying vec3 vPos; varying vec3 vNo; varying vec3 vV; varying vec3 vW; varying float vAO; varying float vJoin; varying vec3 vBl;
+attribute float aAO; attribute float aJoin; attribute vec3 aBlend;
+void main(){ vPos = position; vNo = normalize(mat3(modelMatrix) * normal); vBl = mat3(modelMatrix) * aBlend; vJoin = aJoin; vec4 wp = modelMatrix * vec4(position,1.0); vW = wp.xyz; vec4 mv = modelViewMatrix * vec4(position,1.0); vV = mv.xyz; vAO = aAO; gl_Position = projectionMatrix * mv; }`;
+const FS = `precision highp float;
+varying vec3 vPos; varying vec3 vNo; varying vec3 vV; varying vec3 vW; varying float vAO; varying float vJoin; varying vec3 vBl;
+uniform float uSplitPx, uMode, uH, uTimeX, uBlend, uFoot, uRimJ; uniform vec3 uBase, uC, uLight;
+${LOOK}
+void main(){
+  vec3 n = normalize(vNo); vec3 V0 = normalize(cameraPosition - vW);
+  if (dot(vBl, vBl) > 0.01) n = normalize(mix(n, normalize(vBl), vJoin * uBlend));   // a relief's foot is lit like the wall it stands on (the sink's blend normal and join weight)
+  float foot = 1.0 - uFoot * vJoin * 0.45;   // and a little contact shadow there
+  float on = uMode > 1.5 ? 1.0 : (uMode < 0.5 ? 0.0 : step(uSplitPx, gl_FragCoord.x));
+  vec3 col; float al = 1.0;
+  if (on > 0.5) {
+    vec3 p = (vPos - uC) / uH; lkP = p; lkUp = clamp(n.y, 0.0, 1.0); lkW = vW; lkEdge = vJoin * uRimJ;   // the part's rim, from the sink's join weight (1 at a part's foot): frost, rust and the ink line start there
+    vec2 q = abs(n.y) > 0.7 ? vec2(p.x + 0.5, p.z + 0.5) : vec2(abs(atan(p.z, p.x)) * 0.18, p.y + 0.5);   // flat tops: plan view, no pinch at the centre
+    vec4 L = look(n, V0, q, 1.0); col = L.rgb * mix(1.0, vAO, 0.55) * (uMat > 5.5 ? 0.3 : 1.0) * foot; al = L.a;
+  } else {
+    vec3 L = normalize(uLight); float lam = max(dot(n, L), 0.0), fill = max(dot(n, normalize(vec3(0.6,-0.3,0.4))), 0.0);
+    float rim = pow(1.0 - max(dot(n, V0), 0.0), 3.0);
+    col = uBase * (0.22 + 0.85 * lam + 0.18 * fill) * mix(1.0, vAO, 0.75) * foot + vec3(0.25,0.4,0.6) * rim * 0.22;
+  }
+  float fog = smoothstep(60.0, 190.0, length(vV));
+  col = mix(col, vec3(0.04,0.055,0.075), fog);
+  gl_FragColor = vec4(col, al);
+}`;
+const $ = (id) => document.getElementById(id);
+const cv = $('c'), renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(38, 1, 0.5, 600);
+scene.background = new THREE.Color(0x0a0d11);
+const V3 = (h) => { const c = new THREE.Color(h); return new THREE.Vector3(c.r, c.g, c.b); };
+const SH = { uSplitPx:{value:0}, uMode:{value:1}, uH:{value:80}, uC:{value:new THREE.Vector3()}, uTimeL:{value:0}, uBase:{value:new THREE.Color(0xb39d78)}, uLight:{value:new THREE.Vector3(-0.5,0.75,0.55)}, uLd:{value:new THREE.Vector3(-0.5,0.75,0.55)}, uBlend:{value:0.85}, uFoot:{value:0.5}, uRimJ:{value:1} };
+const u = SH;   // the uniforms every part shares: split line, mode, tower size, time, light
+const mkU = () => Object.assign({}, SH, {   // one set per part group: its own look
+  uTint:{value:0}, uPal:{value:[0,1,2,3,4].map(() => new THREE.Vector3())}, uMat:{value:5}, uPat:{value:3}, uSeedL:{value:3}, uVein:{value:0.35}, uFres:{value:0.25}, uOpac:{value:1}, uEmis:{value:0}, uVSize:{value:1},
+  uGrain:{value:1}, uRough:{value:0.6}, uGrow:{value:1}, uGrowA:{value:0.35}, uGrowP:{value:0.5}, uGrowC:{value:[new THREE.Vector3(), new THREE.Vector3()]}, uSeedG:{value:3},
+  uPaint:{value:0}, uPaintS:{value:4}, uPaintB:{value:1}, uPaintW:{value:0.3}, uPaintT:{value:0.6}, uPaintD:{value:0.5}, uPaintO:{value:0.5}, uCourse:{value:0} });
+// the parts of a tower, by the section the sink tags each vertex with (SpireSolid.LOOK in the repo); each group is one material
+const GROUPS = [
+  { id: 'body',  label: 'Walls', secs: [] },   // the lathed body
+  { id: 'trim',  label: 'Trim',  secs: ['core', 'neck', 'bay', 'pilaster', 'cornice', 'frieze', 'parapet', 'drop'] },
+  { id: 'fins',  label: 'Fins',  secs: ['corner', 'fin', 'butt', 'fan', 'spire'] },
+  { id: 'lamps', label: 'Lamps', secs: ['lamp', 'halo', 'haloBead'] },
+  { id: 'panes', label: 'Panes', secs: ['pane'] },
+  { id: 'roof',  label: 'Roofs', secs: [] },   // crowns, turret caps and pinnacles of a massed tower
+  { id: 'collar', label: 'Collars', secs: [] },   // joint collars and plinths of a structure
+];
+const Us = GROUPS.map(mkU);
+const mats = Us.map((uu, g) => { const m = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: uu, extensions: { derivatives: true } }); if (g === 0 || g === 5 || g === 6) m.side = THREE.DoubleSide; return m; });
+const MOSS = ['#34521f', '#8fae4a'];
+const GROW_COLORS = { moss: ['#34521f', '#8fae4a'], frost: ['#8fb4cc', '#f4fbff'], rust: ['#5e2a12', '#d0773a'], fungus: ['#8a7d66', '#f1e6cc'] };   // ecology-render GROW_COLORS
+const MATN = { plain: 0, skin: 1, glass: 2, ember: 3, shell: 4, golem: 5, energy: 6 }, GROWN = { none: 0, moss: 1, frost: 2, rust: 3, fungus: 4 };
+const ROLES = ['Body', 'Shade', 'Glow', 'Line', 'Accent'], GROLES = ['Rock', 'Crevice', 'Crack glow', 'Line', 'Rock 2'], EROLES = ['Body', 'Shade', 'Rim glow', 'Line', 'Hot tail'];
+// each material's starting look: the repo's PRESETS for golem and energy, creature-looks.json for glass, skin, shell; plain, ember and gilt are palettes of my own in the same scheme
+const BASE = { vein: 0.6, veinSize: 1, opacity: 1, emissive: 0, fresnel: 0.5, grain: 1, roughness: 0.6, grow: 'none', growAmount: 0.5, growClump: 0.5, paint: 0, paintSteps: 4, paintBrush: 1, paintWobble: 0.3, paintTemp: 0.6, paintDetail: 0.5, paintOutline: 0.5 };
+const START = {
+  plain:  { colors: ['#b39d78', '#2a2418', '#ffd9a0', '#e8dcc0', '#8a7f6a'] },
+  gilt:   { material: 'plain', colors: ['#c9a24a', '#3a2a0c', '#ffe08a', '#f3dca0', '#8a6a2a'], fresnel: 0.6, emissive: 0.05, vein: 0 },
+  skin:   { colors: ['#3dae72', '#102821', '#8fed82', '#b7ebcb', '#e9498d'] },
+  glass:  { colors: ['#37b3af', '#0f2429', '#7df3bc', '#b4eee6', '#e97e49'], fresnel: 0, emissive: 0.45, vein: 0.7, veinSize: 1.3 },
+  ember:  { colors: ['#3a2a22', '#120a08', '#ff6a1a', '#ffd08a', '#ff3b0a'] },
+  shell:  { colors: ['#be5a2c', '#2b1e0d', '#fd72ae', '#f3beaf', '#49e98c'] },
+  golem:  { colors: ['#6e6c64', '#1b1a17', '#ff8a3d', '#d3d6c6', '#8a7f6a'], vein: 0.35, fresnel: 0.25, emissive: 0, grow: 'moss', growAmount: 0.35 },
+  energy: { colors: ['#2a1a9a', '#080428', '#3f9bff', '#b8c4ff', '#ff5fb4'], vein: 0.6, fresnel: 0.7, emissive: 0 },
+};
+let seedV = 3, H = 80, cg = -1, solo = false, group0 = null;   // cg: the group being edited (-1 = all); group0: the meshes, by group
+const startOf = (k) => { if (k === 'painted') return Object.assign(startOf('golem'), { paint: 1, fresnel: 0.4, grow: 'none', growAmount: 0, kind: 'painted' }); const S = START[k]; return Object.assign({}, BASE, S, { material: S.material || k, kind: k }); };
+const ZAC = {"body":{"vein":0.35,"veinSize":1,"opacity":1,"emissive":0,"fresnel":0.25,"grain":1.7,"roughness":0.6,"grow":"moss","growAmount":0.35,"growClump":0.5,"paint":0,"paintSteps":4,"paintBrush":1,"paintWobble":0.3,"paintTemp":0.6,"paintDetail":0.5,"paintOutline":0.5,"colors":["#6e6c64","#1b1a17","#ff8a3d","#d3d6c6","#8a7f6a"],"material":"golem","kind":"golem","blocks":1},"trim":{"vein":0,"veinSize":1,"opacity":1,"emissive":0.05,"fresnel":0.6,"grain":1,"roughness":0.6,"grow":"none","growAmount":0.2,"growClump":0.5,"paint":0,"paintSteps":4,"paintBrush":1,"paintWobble":0.3,"paintTemp":0.6,"paintDetail":0.5,"paintOutline":0.5,"material":"plain","colors":["#8a3e00","#3a2a0c","#ffe08a","#0f77ff","#8a6a2a"],"kind":"gilt"},"fins":{"vein":0,"veinSize":1,"opacity":1,"emissive":0.05,"fresnel":0.6,"grain":1,"roughness":0.6,"grow":"none","growAmount":0.5,"growClump":0.5,"paint":0,"paintSteps":4,"paintBrush":1,"paintWobble":0.3,"paintTemp":0.6,"paintDetail":0.5,"paintOutline":0.5,"material":"plain","colors":["#8a3e00","#3a2a0c","#ffe08a","#0f77ff","#8a6a2a"],"kind":"gilt"},"lamps":{"vein":0.6,"veinSize":1,"opacity":1,"emissive":0,"fresnel":0.7,"grain":1.75,"roughness":0.6,"grow":"none","growAmount":0.5,"growClump":0.5,"paint":0,"paintSteps":4,"paintBrush":1,"paintWobble":0.3,"paintTemp":0.6,"paintDetail":0.5,"paintOutline":0.5,"colors":["#2a1a9a","#080428","#3f9bff","#b8c4ff","#ff5fb4"],"material":"energy","kind":"energy"},"panes":{"vein":0.7,"veinSize":1.3,"opacity":1,"emissive":0.45,"fresnel":0.6,"grain":1,"roughness":0.6,"grow":"none","growAmount":0.5,"growClump":0.5,"paint":0,"paintSteps":4,"paintBrush":1,"paintWobble":0.3,"paintTemp":0.6,"paintDetail":0.5,"paintOutline":0.5,"colors":["#37b3af","#0f2429","#7df3bc","#b4eee6","#e97e49"],"material":"glass","kind":"glass"}};   // Zac's tuned look (Copy look, 27 Nov); walls get laid blocks, which his copy predates
+ZAC.roof = { material: 'plain', kind: 'plain', blocks: 0, colors: ['#3f6f66', '#10201c', '#9fe0c8', '#cfe8dc', '#2a4a44'], vein: 0.3, fresnel: 0.5, grain: 1.2, roughness: 0.5, grow: 'none' };
+ZAC.collar = { material: 'plain', kind: 'plain', blocks: 0, colors: ['#b8764a', '#2a1408', '#ffcf9a', '#f0c9a0', '#8a4a22'], vein: 0.2, fresnel: 0.55, grain: 1.2, roughness: 0.5, grow: 'none' };   // copper: joints read as joints
+const MIXED = () => GROUPS.map((G) => JSON.parse(JSON.stringify(Object.assign({}, BASE, ZAC[G.id]))));
+const looks = MIXED();
+const growCols = (L) => (L.growColors && L.growColors.length === 2 ? L.growColors : GROW_COLORS[L.grow] || GROW_COLORS.moss);
+const targets = () => (cg < 0 ? GROUPS.map((_, i) => i) : [cg]);
+function push(g) {   // a group's look into its shader's uniforms (the same ones Specimen's makeLook sets)
+  const L = looks[g], uu = Us[g]; uu.uMat.value = MATN[L.material]; uu.uPat.value = L.vein > 0 ? 3 : 0; uu.uSeedL.value = uu.uSeedG.value = seedV;
+  L.colors.forEach((c, i) => uu.uPal.value[i].copy(V3(c))); growCols(L).forEach((c, i) => uu.uGrowC.value[i].copy(V3(c)));
+  uu.uVein.value = L.vein; uu.uVSize.value = L.veinSize; uu.uOpac.value = L.opacity; uu.uEmis.value = L.emissive; uu.uFres.value = L.fresnel; uu.uRough.value = L.roughness;
+  uu.uGrow.value = GROWN[L.grow]; uu.uGrowA.value = L.growAmount; uu.uGrowP.value = L.growClump;
+  uu.uPaint.value = L.paint; uu.uPaintS.value = L.paintSteps; uu.uPaintB.value = L.paintBrush; uu.uPaintW.value = L.paintWobble; uu.uPaintT.value = L.paintTemp; uu.uPaintD.value = L.paintDetail; uu.uPaintO.value = L.paintOutline;
+  uu.uCourse.value = L.blocks ? 1 : 0; uu.uGrain.value = H / (9 * 0.9 * L.grain);   // the slider is the stones' size: bigger stones, fewer of them
+  const m = L.material, mm = mats[g]; mm.transparent = m === 'glass' || m === 'energy'; mm.depthWrite = true; mm.blending = m === 'energy' ? THREE.AdditiveBlending : THREE.NormalBlending; mm.needsUpdate = true;
+}
+const SLIDERS = [['vein', 'vein'], ['vsize', 'veinSize'], ['opac', 'opacity'], ['emis', 'emissive'], ['fres', 'fresnel'], ['size', 'grain'], ['rough', 'roughness'], ['growa', 'growAmount'], ['growp', 'growClump'],
+  ['paint', 'paint'], ['psteps', 'paintSteps'], ['pbrush', 'paintBrush'], ['pwob', 'paintWobble'], ['ptemp', 'paintTemp'], ['pdet', 'paintDetail'], ['pout', 'paintOutline']];
+function sync() {   // every group's look into the shaders; the controls show the one being edited (labels follow the material, as in Specimen)
+  GROUPS.forEach((_, g) => push(g));
+  const L = looks[cg < 0 ? 0 : cg], golem = L.material === 'golem', energy = L.material === 'energy';
+  for (const [id, f] of SLIDERS) { $(id).value = L[f]; $('v-' + id).textContent = id === 'psteps' ? L[f] : Math.round(L[f] * 100) + '%'; }
+  $('n-vein').textContent = golem ? 'Cracks' : energy ? 'Ribbons' : 'Veins'; $('n-emis').textContent = golem ? 'Crack glow' : 'Emissive';
+  $('n-size').textContent = energy ? 'Ribbon size' : 'Stone size'; $('n-rough').textContent = energy ? 'Streaming' : 'Roughness'; $('g-stone').hidden = !(golem || energy);
+  const roles = golem ? GROLES : energy ? EROLES : ROLES; [...$('pal').querySelectorAll('label')].forEach((lb, i) => { lb.firstChild.nodeValue = roles[i]; lb.querySelector('input').value = L.colors[i]; });
+  [...$('gpal').querySelectorAll('input')].forEach((el, i) => { el.value = growCols(L)[i]; }); $('gpal').hidden = L.grow === 'none';
+  document.querySelectorAll('#mats button').forEach((b) => b.classList.toggle('on', b.dataset.k === L.kind));
+  document.querySelectorAll('#pat button').forEach((b) => b.classList.toggle('on', +b.dataset.p === (L.blocks ? 1 : 0)));
+  document.querySelectorAll('#grows button').forEach((b) => b.classList.toggle('on', b.dataset.k === L.grow));
+  document.querySelectorAll('#parts button[data-g]').forEach((b) => b.classList.toggle('on', +b.dataset.g === cg));
+  $('solo').classList.toggle('on', solo); $('solo').disabled = cg < 0;
+  if (group0) group0.forEach((e) => { e.m.visible = !solo || cg < 0 || e.g === cg; });
+}
+const edit = (fn) => { targets().forEach((g) => fn(looks[g])); sync(); };
+const setMaterial = (k) => { targets().forEach((g) => { looks[g] = startOf(k); }); sync(); };
+const field = (box, n, i, get, set) => { const lb = document.createElement('label'), el = document.createElement('input'); el.type = 'color'; lb.append(document.createTextNode(n), el); el.oninput = () => { set(i, el.value); sync(); }; box.append(lb); };
+const ground = new THREE.Mesh(new THREE.CircleGeometry(120, 64).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({ color: 0x0d1218 }));
+scene.add(ground);
+let mesh = null, towers = null, cur = 'lighthouse', split = 0.5, mode = 'split', spin = true, yaw = 0.7, pitch = 0.28, dist = 90, tgt = new THREE.Vector3(), dist0 = 90;
+const FORMS = [['lighthouse','Lighthouse'],['spire','Spire'],['hive','Hive'],['shrine','Shrine'],['rotunda','Rotunda'],['pagoda','Pagoda'],['gothic','Gothic'],['hall','Hall'],['gate','Gate']];
+const names = Object.fromEntries(FORMS); let seed = 1, det = 1, pool = null, lastGen = null, massSpec = null, massName = '';
+// more sculpted defaults: belly and blade instead of flat plates where a section has room to stand off the wall
+Object.assign(window.SpireSolid.LOOK.cornice, { mode: 'belly', thick: 0.7 }); Object.assign(window.SpireSolid.LOOK.frieze, { mode: 'belly', thick: 0.65 }); Object.assign(window.SpireSolid.LOOK.parapet, { mode: 'belly', thick: 0.7 });
+Object.assign(window.SpireSolid.LOOK.pilaster, { thick: 0.7 }); Object.assign(window.SpireSolid.LOOK.fan, { mode: 'belly', thick: 0.8 });
+window.SpireSolid.SHAPE.inner = 0.6;
+const LOOK0 = JSON.parse(JSON.stringify(window.SpireSolid.LOOK)), SHG = GROUPS.map(() => ({ mode: '', k: 1, r: 1.5 }));
+function applyShape() { for (let g = 1; g < GROUPS.length; g++) for (const sc of GROUPS[g].secs) { const L = window.SpireSolid.LOOK[sc], O = LOOK0[sc]; if (!L) continue; L.mode = SHG[g].mode || O.mode; L.thick = O.thick * SHG[g].k; if (O.capPx != null) L.capPx = O.capPx * SHG[g].r; if (O.capF != null) L.capF = O.capF * SHG[g].r; } }
+function mk(P, N, AO, JN, BL, idx) {
+  const g = new THREE.BufferGeometry(), n = P.length / 3;
+  g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('aAO', new THREE.BufferAttribute(AO, 1));
+  g.setAttribute('aJoin', new THREE.BufferAttribute(JN || new Float32Array(n), 1)); g.setAttribute('aBlend', new THREE.BufferAttribute(BL || new Float32Array(n * 3), 3));
+  g.setIndex(new THREE.BufferAttribute(idx, 1)); return g;
+}
+function generate(k) {
+  const t0 = performance.now(); applyShape(); window.SpireSolid.SHAPE.inner = +$('sinner').value; window.SpireSolid.SHAPE.crease = +$('screase').value;
+  const gen = window.SpireGenerator.newGenome(k, seed, pool), sink = window.SpireSolid.sink({ detail: det, depth: +$('sdepth').value, rough: 0.04, far: null });
+  const b = window.CreatureSpire.buildSpireGL2(gen, { solid: sink, color: [0.93, 0.91, 0.87], forceColor: true, inset: 1, occluderSegments: 96, occluderRows: 6 });
+  const S = b.solid, O = b.occluder;
+  { const I = O.indices, Q = O.positions, Nn = O.normals; for (let i = 0; i < I.length; i += 3) { const a = I[i] * 3, bb = I[i + 1] * 3, c = I[i + 2] * 3;
+      const ux = Q[bb] - Q[a], uy = Q[bb + 1] - Q[a + 1], uz = Q[bb + 2] - Q[a + 2], vx = Q[c] - Q[a], vy = Q[c + 1] - Q[a + 1], vz = Q[c + 2] - Q[a + 2];
+      if ((uy * vz - uz * vy) * (Nn[a] + Nn[bb] + Nn[c]) + (uz * vx - ux * vz) * (Nn[a + 1] + Nn[bb + 1] + Nn[c + 1]) + (ux * vy - uy * vx) * (Nn[a + 2] + Nn[bb + 2] + Nn[c + 2]) < 0) { const q = I[i + 1]; I[i + 1] = I[i + 2]; I[i + 2] = q; } } }
+  window.SpireSolid.displace(O.positions, 0.04);
+  const mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
+  for (const A of [S.positions, O.positions]) for (let i = 0; i < A.length; i++) { const c = i % 3; if (A[i] < mn[c]) mn[c] = A[i]; if (A[i] > mx[c]) mx[c] = A[i]; }
+  const Wf = window.SpireWall.build(b.feats || [], b.wall, b.unit); window.SpireSolid.displace(Wf.wall.positions, 0.04); window.SpireSolid.displace(Wf.pane.positions, 0.04);
+  return { Wf, min: mn, max: mx, S, O, ms: Math.round(performance.now() - t0) };
+}
+function generateMass() {
+  const t0 = performance.now(); applyShape(); window.SpireSolid.SHAPE.inner = +$('sinner').value; window.SpireSolid.SHAPE.crease = +$('screase').value;
+  const isS = !!massSpec.structure, API = isS ? window.StructureMass : window.TowerMass;
+  const mw = () => ({ seed, w: { spire: +$('w-spire').value, temple: +$('w-temple').value, bastion: +$('w-bastion').value, relic: +$('w-relic').value }, vshift: +$('w-vshift').value, tiers: +$('w-tiers').value });
+  let mixName = null, sp; if (massSpec.mixer) { const mm = window.TowerMixer.mix(mw()); sp = mm.spec; sp.name = mixName = mm.name; } else sp = massSpec.compose ? window.TowerCompose.roll(seed, massSpec.mood) : API.vary(massSpec, seed);
+  if (!isS) { if (massSpec.frame !== undefined) sp.frame = massSpec.frame || undefined; if (sp.frame && massSpec.frameFracture != null) sp.frame = Object.assign({}, sp.frame, { fracture: massSpec.frameFracture }); }
+  const sink = window.SpireSolid.sink({ detail: det, depth: +$('sdepth').value, rough: 0, far: null });
+  const b = API.build(sp, { pool, sink, seed, joints: jointsOn }), S = b.solid;
+  const mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9], all = isS ? [b.walls, b.trim, b.collars, b.panes, b.roofs] : [b.walls, b.roofs, b.collars, b.trim];
+  for (const A of [S.positions].concat(all.map((M) => M.positions))) for (let i = 0; i < A.length; i++) { const c = i % 3; if (A[i] < mn[c]) mn[c] = A[i]; if (A[i] > mx[c]) mx[c] = A[i]; }
+  const pk = (g, M) => ({ g, P: M.positions, N: M.normals, AO: M.ao, J: M.join, B: M.blend, I: M.indices });
+  const list = isS ? [pk(0, b.walls), pk(1, b.trim), pk(6, b.collars), pk(4, b.panes), pk(5, b.roofs)] : [pk(0, b.walls), pk(5, b.roofs), pk(4, b.panes), pk(6, b.collars), pk(1, b.trim)];
+  return { spec: sp, lean: b.lean, min: mn, max: mx, S, parts: b.stats.kit, list, ms: Math.round(performance.now() - t0) };
+}
+function build(k) {
+  let t;
+  if (massSpec) t = generateMass();
+  else { t = generate(k); const O = t.O, Wf = t.Wf; t.parts = t.S.stats.parts; t.lean = 0;
+    t.list = [{ g: 0, P: O.positions, N: O.normals, AO: new Float32Array(O.positions.length / 3).fill(1), I: O.indices }, { g: 0, P: Wf.wall.positions, N: Wf.wall.normals, AO: Wf.wall.ao, J: Wf.wall.join, B: Wf.wall.blend, I: Wf.wall.indices }, { g: 4, P: Wf.pane.positions, N: Wf.pane.normals, AO: Wf.pane.ao, J: Wf.pane.join, B: Wf.pane.blend, I: Wf.pane.indices }]; }
+  lastGen = t; if (mesh) { scene.remove(mesh); mesh.children.forEach((c) => c.geometry.dispose()); }
+  mesh = new THREE.Group(); group0 = [];
+  const add = (g, geom) => { const m = new THREE.Mesh(geom, mats[g === 6 && !collarHL ? 0 : g]); m.frustumCulled = false; mesh.add(m); group0.push({ g, m }); };
+  const S = t.S; let tris = S.indices.length / 3;
+  for (const e of t.list) if (e.I.length) { add(e.g, mk(e.P, e.N, e.AO, e.J, e.B, e.I)); tris += e.I.length / 3; }
+  const sg = mk(S.positions, S.normals, S.ao, S.join, S.blend, S.indices), idx = S.indices, sec = S.sec, gOf = S.secs.map((n) => { const i = GROUPS.findIndex((G) => G.secs.includes(n)); return i < 0 ? 1 : i; });
+  const lists = GROUPS.map(() => []);
+  for (let i = 0; i < idx.length; i += 3) lists[gOf[sec[idx[i]]]].push(idx[i], idx[i + 1], idx[i + 2]);
+  lists.forEach((l, g) => { if (g === 0 || !l.length) return; const gm = new THREE.BufferGeometry(); for (const n in sg.attributes) gm.setAttribute(n, sg.attributes[n]); gm.setIndex(new THREE.BufferAttribute(new Uint32Array(l), 1)); add(g, gm); });
+  { const fm = new THREE.MeshBasicMaterial({ color: 0xf2c36b }), fg = [[new THREE.ConeGeometry(0.32, 1.46, 12).translate(0, 0.73, 0)], [new THREE.SphereGeometry(0.15, 12, 10).translate(0, 1.6, 0.02)], [new THREE.CylinderGeometry(0.022, 0.018, 1.92, 8).translate(0.35, 0.96, 0.06)]];   // a 1.8 m pilgrim, to judge doors, windows and piers by
+    for (const [geo] of fg) { const m = new THREE.Mesh(geo, fm); m.position.set((t.min[0] + t.max[0]) / 2, t.min[1], t.max[2] + 1.6); m.userData.fig = true; m.visible = showFig; m.frustumCulled = false; mesh.add(m); } }
+  $('struct').style.display = massSpec && massSpec.structure ? 'block' : 'none';
+  { const fk = (massSpec && !massSpec.structure && t.spec && t.spec.frame && t.spec.frame.kind) || 'none'; document.querySelectorAll('#frames button').forEach((b) => b.classList.toggle('on', b.dataset.f === fk)); $('fr-f').value = (t.spec && t.spec.frame && t.spec.frame.fracture) || 0; $('v-fr-f').textContent = (+$('fr-f').value).toFixed(2); }
+  mesh.rotation.z = (t.lean || 0) * Math.PI / 180;
+  const h = t.max[1] - t.min[1], cx = (t.min[0]+t.max[0])/2, cz = (t.min[2]+t.max[2])/2;
+  H = h; u.uH.value = h; u.uC.value.set(cx, (t.min[1]+t.max[1])/2, cz);
+  mesh.position.set(-cx, -t.min[1], -cz); ground.position.y = -0.05;
+  scene.add(mesh); tgt.set(0, h * 0.45, 0); if (!keepView) dist0 = dist = Math.max(h, (t.max[0]-t.min[0]) * 1.25, (t.max[2]-t.min[2]) * 1.25) * 1.65; sync();
+  $('seed-o').textContent = String(seed).padStart(2, '0');
+  $('info').textContent = (massSpec ? (t.spec && t.spec.name) || massName : names[k]) + ' · seed ' + seed + ' · ' + Math.round(tris).toLocaleString() + ' triangles · ' + t.parts + ' kit parts · ' + t.ms + ' ms · drag to orbit · wheel to zoom';
+}
+let keepView = false, bt = 0, collarHL = true, showFig = true, jointsOn = true;
+const rebuild = (keep) => { keepView = !!keep; $('info').textContent = 'Baking the parts…'; clearTimeout(bt); bt = setTimeout(() => { build(cur); }, 30); };
+function layout() {
+  const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
+  const px = split * w * renderer.getPixelRatio(); u.uSplitPx.value = px;
+  $('split').style.left = (split * w) + 'px'; $('knob').style.left = (split * w) + 'px';
+  const s = mode === 'split' ? 'block' : 'none'; $('split').style.display = s; $('knob').style.display = mode === 'split' ? 'flex' : 'none';
+  $('tl').style.display = $('tr').style.display = mode === 'split' ? 'block' : 'none'; $('tl').style.left = '324px'; $('tr').style.left = (split * w + 12) + 'px';
+  if (innerWidth < 700) { $('tl').style.left = '12px'; $('tl').style.top = 'auto'; $('tl').style.bottom = '34px'; $('tr').style.top = 'auto'; $('tr').style.bottom = '34px'; }
+}
+function setMode(m) { mode = m; u.uMode.value = m === 'before' ? 0 : m === 'after' ? 2 : 1; document.querySelectorAll('#modes button').forEach((b) => b.classList.toggle('on', b.dataset.m === m)); layout(); }
+function frame() {
+  if (spin && !drag) yaw += 0.0035;
+  cam.position.set(tgt.x + dist * Math.sin(yaw) * Math.cos(pitch), tgt.y + dist * Math.sin(pitch), tgt.z + dist * Math.cos(yaw) * Math.cos(pitch)); cam.lookAt(tgt);
+  u.uTimeL.value = performance.now() / 1000; renderer.render(scene, cam); requestAnimationFrame(frame);
+}
+let drag = false, lx = 0, ly = 0, kd = false; const pts = new Map(); let pd = 0;
+cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); drag = true; lx = e.clientX; ly = e.clientY; if (pts.size === 2) { const [a, b] = [...pts.values()]; pd = Math.hypot(a[0]-b[0], a[1]-b[1]); } });
+cv.addEventListener('pointermove', (e) => { if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, [e.clientX, e.clientY]);
+  if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0]-b[0], a[1]-b[1]); dist = Math.min(dist0 * 3, Math.max(dist0 * 0.15, dist * pd / d)); pd = d; return; }
+  yaw -= (e.clientX - lx) * 0.006; pitch = Math.max(-0.1, Math.min(1.35, pitch + (e.clientY - ly) * 0.005)); lx = e.clientX; ly = e.clientY; });
+const up = (e) => { pts.delete(e.pointerId); if (!pts.size) drag = false; };
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+cv.addEventListener('wheel', (e) => { e.preventDefault(); dist = Math.min(dist0 * 3, Math.max(dist0 * 0.15, dist * Math.exp(e.deltaY * 0.0012))); }, { passive: false });
+const knob = $('knob');
+knob.addEventListener('pointerdown', (e) => { kd = true; knob.setPointerCapture(e.pointerId); });
+knob.addEventListener('pointermove', (e) => { if (!kd) return; split = Math.min(0.97, Math.max(0.03, e.clientX / innerWidth)); layout(); });
+knob.addEventListener('pointerup', () => { kd = false; });
+for (const [id, f] of SLIDERS) $(id).oninput = () => edit((L) => { L[f] = +$(id).value; });
+$('vshuffle').onclick = () => { seedV = Math.round(Math.random() * 9999) + 1; sync(); };
+$('pal-reset').onclick = () => { targets().forEach((g) => { looks[g] = startOf(looks[g].kind); }); sync(); };
+$('pal-copy').onclick = () => { const o = {}; GROUPS.forEach((G, g) => { o[G.id] = looks[g]; }); const t = JSON.stringify(o); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => { $('pal-copy').textContent = 'Copied'; }, () => { prompt('Copy this look', t); }); setTimeout(() => { $('pal-copy').textContent = 'Copy look'; }, 1500); };
+$('jblend').oninput = (e) => { u.uBlend.value = +e.target.value; $('v-jblend').textContent = Math.round(e.target.value * 100) + '%'; };
+$('jfoot').oninput = (e) => { u.uFoot.value = +e.target.value; $('v-jfoot').textContent = Math.round(e.target.value * 100) + '%'; };
+$('jrim').oninput = (e) => { u.uRimJ.value = +e.target.value; $('v-jrim').textContent = Math.round(e.target.value * 100) + '%'; };
+document.querySelectorAll('#pat button').forEach((b) => b.onclick = () => edit((L) => { L.blocks = +b.dataset.p; }));
+$('solo').onclick = () => { solo = !solo; sync(); };
+$('mixed').onclick = () => { MIXED().forEach((l, g) => { looks[g] = l; }); sync(); };
+$('spin').onclick = (e) => { spin = !spin; e.target.classList.toggle('on', spin); };
+$('reset').onclick = () => { yaw = 0.7; pitch = 0.28; dist = dist0; };
+document.querySelectorAll('#modes button').forEach((b) => b.onclick = () => setMode(b.dataset.m));
+addEventListener('resize', layout);
+[['All', -1]].concat(GROUPS.map((G, g) => [G.label, g])).forEach(([n, g]) => { const b = document.createElement('button'); b.textContent = n; b.dataset.g = g; b.onclick = () => { cg = g; if (window.__showShape) window.__showShape(); if (g < 0) solo = false; sync(); }; $('parts').append(b); });
+for (const k of ['plain', 'gilt', 'skin', 'glass', 'ember', 'shell', 'golem', 'painted', 'energy']) { const b = document.createElement('button'); b.textContent = k[0].toUpperCase() + k.slice(1); b.dataset.k = k; b.onclick = () => setMaterial(k); $('mats').append(b); }
+for (const k of ['none', 'moss', 'frost', 'rust', 'fungus']) { const b = document.createElement('button'); b.textContent = k[0].toUpperCase() + k.slice(1); b.dataset.k = k; b.onclick = () => edit((L) => { if (L.grow !== k) delete L.growColors; L.grow = k; if (k !== 'none' && L.growAmount < 0.05) L.growAmount = 0.5; }); $('grows').append(b); }
+ROLES.forEach((n, i) => field($('pal'), n, i, null, (j, v) => edit((L) => { L.colors[j] = v; })));
+['Growth', 'Tip'].forEach((n, i) => field($('gpal'), n, i, null, (j, v) => edit((L) => { L.growColors = growCols(L).slice(); L.growColors[j] = v; })));
+
+{
+  const box = $('towers');
+  for (const [k, n] of FORMS) { const b = document.createElement('button'); b.textContent = n; b.dataset.k = k; if (k === cur) b.classList.add('on'); b.onclick = () => { cur = k; massSpec = null; document.querySelectorAll('#massed button, #structs button, #compose button, #mix-on').forEach((x) => x.classList.remove('on')); box.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); location.hash = k + '/' + seed; rebuild(false); }; box.append(b); }
+  const seedTo = (n) => { seed = ((n - 1 + 999) % 999) + 1; location.hash = cur + '/' + seed; rebuild(false); };
+  $('seed-less').onclick = () => seedTo(seed - 1); $('seed-more').onclick = () => seedTo(seed + 1);
+  document.querySelectorAll('[data-d]').forEach((b) => b.onclick = () => { det = +b.dataset.d; document.querySelectorAll('[data-d]').forEach((x) => x.classList.toggle('on', x === b)); rebuild(true); });
+
+  // Tower Forge's presets, in its own spec
+  const TD = window.TowerMass.TIER_DEF, T = (h, r0, r1, o) => Object.assign({}, TD, { h, r0, r1 }, o || {});
+  const MASS = {
+    observatory: ['Observatory', { seed: 3, base: { kind: 'plinth', h: 1.5, spread: 1.7 }, tiers: [T(11, 4.4, 4.1, { sides: 8, ribs: 8, ribD: 0.35, winRows: 2, winPer: 4, winKind: 'arch', winGlow: true, band: 'balcony', bandSize: 0.8 }), T(10, 3.8, 3.6, { ribs: 10, ribD: 0.4, chan: 2, band: 'beads', bandSize: 0.45 }), T(4.5, 3.9, 4.3, { prof: 'bulge', amp: 0.15, band: 'ring', bandSize: 0.4 })], crown: { kind: 'dome', h: 4.2, finial: true }, halos: [{ kind: 'portal', r: 2.6, y: 2.5, face: 90, off: 5.2 }] }],
+    divine: ['Bridge tower', { seed: 41, base: { kind: 'crag', h: 16, spread: 2.4 }, tiers: [T(18, 5.2, 4.8, { sides: 8, ribs: 8, ribD: 0.45, winRows: 3, winPer: 4, winKind: 'arch', band: 'corbel', bandSize: 0.8, butN: 4, butR: 6 }), T(10, 4.4, 4.0, { sides: 8, ribs: 8, ribD: 0.35, winRows: 1, winPer: 8, winKind: 'slit', band: 'balcony', bandSize: 0.8, spN: 8, spH: 0.7, spR: 0.5 })], crown: { kind: 'gothic', h: 14 }, aura: { bridge: true, bridgeLen: 90, bridgeAt: 0.42, bridgeFace: 250, bridgeBroken: true } }],
+    academy: ['Academy spire', { seed: 52, base: { kind: 'steps', h: 2.4, spread: 1.6 }, tiers: [T(12, 4.2, 3.8, { sides: 8, ribs: 16, ribD: 0.25, winRows: 2, winPer: 8, winKind: 'arch', winGlow: true, band: 'balcony', bandSize: 0.7, butN: 8, butR: 4 }), T(9, 3.2, 2.8, { sides: 8, ribs: 8, ribD: 0.3, winRows: 2, winPer: 4, winKind: 'slit', winGlow: true, band: 'corbel', bandSize: 0.6, spN: 4, spH: 0.9, spR: 0.6 })], crown: { kind: 'gothic', h: 12 } }],
+    minaret: ['Minaret', { seed: 2, base: { kind: 'plinth', h: 2.5, spread: 1.6 }, tiers: [T(16, 2.4, 2.0, { band: 'corbel', bandSize: 0.6 }), T(1.4, 2.7, 2.7, { band: 'balcony', bandSize: 0.6 }), T(5, 1.6, 1.5, { winRows: 1, winPer: 4, winKind: 'arch', band: 'beads', bandSize: 0.25 })], crown: { kind: 'onion', h: 2.6, finial: true } }],
+    armillary: ['Armillary temple', { seed: 9, base: { kind: 'steps', h: 1.2, spread: 1.4 }, tiers: [T(5, 5.6, 4.6, { prof: 'bulge', amp: 0.35, winRows: 1, winPer: 6, winKind: 'arch', band: 'ring', bandSize: 0.5 }), T(3.2, 4.4, 4.0, { prof: 'bulge', amp: 0.3, band: 'balcony', bandSize: 0.6, winRows: 1, winPer: 8, winKind: 'round' }), T(4, 3.4, 2.9, { prof: 'onion', amp: 0.3, band: 'ring', bandSize: 0.35 }), T(10, 2.5, 2.3, { winRows: 3, winPer: 3, winKind: 'slit', band: 'ring', bandSize: 0.3 })], crown: { kind: 'dome', h: 2.4, finial: true }, halos: [{ kind: 'armillary', r: 10, y: -5 }] }],
+    watchtower: ['Watchtower', { seed: 4, base: { kind: 'roots', h: 3.5, spread: 1.55, fins: 0 }, tiers: [T(8, 3.4, 3.1, { winRows: 2, winPer: 3, winKind: 'slit', band: 'beads', bandSize: 0.65 }), T(11, 3.1, 2.9, { winRows: 1, winPer: 2, winKind: 'arch', chan: 1, band: 'balcony', bandSize: 0.9 }), T(2, 3.4, 3.3, { band: 'ring', bandSize: 0.3 })], crown: { kind: 'spikes', h: 4.5 } }],
+    arcane: ['Arcane spire', { seed: 5, base: { kind: 'steps', h: 1.8, spread: 1.5 }, tiers: [T(16, 3.6, 3.0, { sides: 4, chan: 1, ribs: 4, ribD: 0.4, band: 'corbel', bandSize: 0.6 }), T(7, 3.4, 3.8, { sides: 4, prof: 'flare', amp: -0.2, winRows: 1, winPer: 3, winKind: 'arch', winGlow: true, chan: 1, band: 'ring', bandSize: 0.5 })], crown: { kind: 'dome', h: 3 }, halos: [{ kind: 'armillary', r: 4.2, y: 3.5 }] }],
+    monolith: ['Monolith gate', { seed: 11, base: { kind: 'roots', h: 6, spread: 1.9, fins: 4 }, tiers: [T(30, 3.4, 2.6, { sides: 4, prof: 'flare', amp: 0.35, ribs: 4, ribD: 0.25, chan: 1 })], crown: { kind: 'broken', h: 3 }, halos: [{ kind: 'portal', r: 3.6, y: -4.5, face: 0, off: 2.9 }], aura: { satN: 4, satR: 9, satScale: 0.62, satGlow: true } }],
+    relic: ['Winged relic', { seed: 21, base: { kind: 'plinth', h: 2.6, spread: 2.2 }, tiers: [T(7, 2.6, 2.4, { sides: 4, ribs: 4, ribD: 0.3, band: 'corbel', bandSize: 0.4 }), T(5, 1.3, 2.1, { sides: 4, prof: 'neck', amp: 0.25, band: 'corbel', bandSize: 0.45 })], crown: { kind: 'crescent', h: 9 }, halos: [{ kind: 'orb', r: 1.5, y: 6.5 }], aura: { satN: 3, satR: 9, satScale: 0.45 } }],
+    gilded: ['Gilded column', { seed: 13, base: { kind: 'steps', h: 1, spread: 1.3 }, tiers: [T(14, 5.4, 5.0, { ribs: 36, ribD: 0.18, band: 'drops', bandSize: 0.9, spN: 6, spH: 0.75, spR: 0.9 }), T(9, 5.2, 5.2, { band: 'ring', bandSize: 0.6 })], crown: { kind: 'cone', h: 1.6 } }],
+    rootbound: ['Belfry tower', { seed: 63, base: { kind: 'roots', h: 4, spread: 1.8, fins: 0, lean: -2 }, tiers: [T(14, 3.6, 3.0, { winRows: 2, winPer: 3, winKind: 'arch', band: 'ring', bandSize: 0.5 }), T(8, 2.8, 2.6, { sides: 8, band: 'crenel', bandSize: 0.7 })], crown: { kind: 'belfry', h: 7 } }],
+  };
+  const syncStruct = () => { const p = massSpec && massSpec.params; if (!p) return; for (const [id, k, f] of [['st-h', 'heightScale', (v) => v.toFixed(2) + '×'], ['st-s', 'spanScale', (v) => v.toFixed(2) + '×'], ['st-c', 'channelDepth', (v) => v.toFixed(2)], ['st-f', 'fracture', (v) => v.toFixed(2)]]) { $(id).value = p[k]; $('v-' + id).textContent = f(p[k]); } };
+  const mbox = $('massed'), setMass = (sp, name, b) => { massSpec = sp; massName = name; box.querySelectorAll('button').forEach((x) => x.classList.remove('on')); document.querySelectorAll('#massed button, #structs button, #compose button, #mix-on').forEach((x) => x.classList.toggle('on', x === b)); syncStruct(); rebuild(false); };
+  for (const k in MASS) { const b = document.createElement('button'); b.textContent = MASS[k][0]; b.dataset.mk = k; b.onclick = () => setMass(MASS[k][1], MASS[k][0], b); mbox.append(b); }
+  const CB = $('compose'); for (const k in window.TowerCompose.MOODS) { const b = document.createElement('button'); b.textContent = window.TowerCompose.MOODS[k]; b.dataset.ck = k; b.onclick = () => { setMass({ compose: true, mood: k }, 'Composed', b); }; CB.append(b); }
+  $('freeze').onclick = () => { if (!lastGen || !lastGen.spec || !massSpec || massSpec.structure) return; const sp = JSON.parse(JSON.stringify(lastGen.spec)); massName = sp.name || massName; massSpec = sp; document.querySelectorAll('#compose button').forEach((x) => x.classList.remove('on')); $('info').textContent += ' · kept'; };
+  document.querySelectorAll('#frames button').forEach((b) => b.onclick = () => { if (!massSpec || massSpec.structure) { massSpec = JSON.parse(JSON.stringify(MASS.academy[1])); massName = MASS.academy[0]; document.querySelectorAll('#towers button, #massed button, #structs button, #compose button').forEach((x) => x.classList.toggle('on', x.dataset.mk === 'academy')); }
+    massSpec.frame = b.dataset.f === 'none' ? null : Object.assign({ kind: b.dataset.f, face: 0, fracture: 0 }, massSpec.frame || {}, { kind: b.dataset.f }); if (massSpec.frame && massSpec.frameFracture != null) massSpec.frame.fracture = massSpec.frameFracture; rebuild(false); });
+  $('fr-f').oninput = (e) => { const v = +e.target.value; $('v-fr-f').textContent = v.toFixed(2); if (massSpec && !massSpec.structure) { massSpec.frameFracture = v; clearTimeout(sst); sst = setTimeout(() => rebuild(true), 200); } };
+  $('joints').onclick = (e) => { jointsOn = !jointsOn; e.target.classList.toggle('on', jointsOn); rebuild(true); };
+  const mixLab = () => { for (const k of ['spire', 'temple', 'bastion', 'relic']) $('v-w-' + k).textContent = Math.round(+$('w-' + k).value * 100) + '%'; const vs = +$('w-vshift').value; $('v-w-vshift').textContent = (vs > 0 ? '+' : '') + Math.round(vs * 100) + '%'; $('v-w-tiers').textContent = $('w-tiers').value; };
+  const mixOn = (keep) => { const f = massSpec && !massSpec.structure ? massSpec.frame : undefined, ff = massSpec && massSpec.frameFracture; massSpec = { mixer: true }; if (f !== undefined) massSpec.frame = f; if (ff != null) massSpec.frameFracture = ff; massName = 'Mixed'; document.querySelectorAll('#towers button, #massed button, #structs button, #compose button').forEach((x) => x.classList.remove('on')); $('mix-on').classList.add('on'); rebuild(keep); };
+  $('mix-on').onclick = () => mixOn(false);
+  for (const id of ['w-spire', 'w-temple', 'w-bastion', 'w-relic', 'w-vshift', 'w-tiers']) $(id).oninput = () => { mixLab(); clearTimeout(sst); sst = setTimeout(() => mixOn(true), 150); };
+  $('mix-rand').onclick = () => { const v = [0, 0, 0, 0].map(() => Math.round(Math.random() * 20) / 20); if (!v.some((x) => x > 0)) v[0] = 0.7; ['spire', 'temple', 'bastion', 'relic'].forEach((k, i) => { $('w-' + k).value = v[i]; }); $('w-vshift').value = (Math.round((Math.random() * 2 - 1) * 10) / 10).toFixed(2); $('w-tiers').value = Math.floor(Math.random() * 4) + 2; mixLab(); mixOn(false); };
+  const SB = $('structs'); for (const k in window.StructureMass.KINDS) { const b = document.createElement('button'); b.textContent = window.StructureMass.KINDS[k]; b.dataset.sk = k; b.onclick = () => setMass({ structure: k, seed: 1042, params: Object.assign({}, window.StructureMass.DEF) }, window.StructureMass.KINDS[k], b); SB.append(b); }
+  let sst = 0; for (const [id, k, f] of [['st-h', 'heightScale', (v) => v.toFixed(2) + '×'], ['st-s', 'spanScale', (v) => v.toFixed(2) + '×'], ['st-c', 'channelDepth', (v) => v.toFixed(2)], ['st-f', 'fracture', (v) => v.toFixed(2)]]) $(id).oninput = (e) => { const v = +e.target.value; $('v-' + id).textContent = f(v); if (massSpec && massSpec.params) massSpec.params[k] = v; clearTimeout(sst); sst = setTimeout(() => rebuild(true), 200); };
+  $('collar-hl').onclick = (e) => { collarHL = !collarHL; e.target.classList.toggle('on', collarHL); e.target.textContent = collarHL ? 'Collars highlighted' : 'Collars match walls'; if (group0) group0.forEach((x) => { if (x.g === 6) x.m.material = mats[collarHL ? 6 : 0]; }); };
+  $('fig').onclick = (e) => { showFig = !showFig; e.target.classList.toggle('on', showFig); if (mesh) mesh.children.forEach((c) => { if (c.userData.fig) c.visible = showFig; }); };
+  const view = (id, y, p, d) => { $(id).onclick = () => { spin = false; $('spin').classList.remove('on'); yaw = y; pitch = p; dist = dist0 * d; }; };
+  view('cam-hero', 0.55, 0.03, 0.95); view('cam-34', 0.7, 0.28, 1); view('cam-elev', 0, 0, 1.05);
+  $('spec-load').onclick = () => { try { const o = JSON.parse($('spec').value); if (o && o.structure && window.StructureMass.KINDS[o.structure]) { $('spec-err').textContent = ''; setMass(o, window.StructureMass.KINDS[o.structure], null); return; } if (!o || !Array.isArray(o.tiers) || !o.tiers.length) throw new Error('no tiers in it'); $('spec-err').textContent = ''; setMass(o, 'Pasted tower', null); } catch (e) { $('spec-err').textContent = 'Could not read that spec: ' + e.message; } };
+  $('spec-copy').onclick = () => { const txt = JSON.stringify(lastGen && lastGen.spec ? lastGen.spec : massSpec || {}, null, 1); $('spec').value = txt; try { navigator.clipboard.writeText(txt).catch(() => {}); } catch (e) {} };
+  window.__mass = { MASS, setMass };
+  const shapeTargets = () => targets().filter((g) => g > 0);
+  const showShape = () => { const T = shapeTargets(), g = T[0] || 1; $('shape-for').textContent = '· ' + (cg < 0 ? 'all ornament' : GROUPS[cg].label);
+    document.querySelectorAll('[data-sm]').forEach((b) => b.classList.toggle('on', T.length === 1 && b.dataset.sm === SHG[g].mode)); $('sthick').value = SHG[g].k; $('srise').value = SHG[g].r; $('v-srise').textContent = SHG[g].r.toFixed(1) + '×'; $('v-sthick').textContent = SHG[g].k.toFixed(2) + '×'; };
+  document.querySelectorAll('[data-sm]').forEach((b) => b.onclick = () => { shapeTargets().forEach((g) => { SHG[g].mode = b.dataset.sm; }); showShape(); rebuild(true); });
+  let st = 0; $('sthick').oninput = (e) => { const k = +e.target.value; $('v-sthick').textContent = k.toFixed(2) + '×'; shapeTargets().forEach((g) => { SHG[g].k = k; }); clearTimeout(st); st = setTimeout(() => rebuild(true), 250); };
+  $('srise').oninput = (e) => { const r = +e.target.value; $('v-srise').textContent = r.toFixed(1) + '×'; shapeTargets().forEach((g) => { SHG[g].r = r; }); clearTimeout(st); st = setTimeout(() => rebuild(true), 250); };
+  for (const id of ['sinner', 'screase', 'sdepth']) $(id).oninput = (e) => { $('v-' + id).textContent = (+e.target.value).toFixed(2); clearTimeout(st); st = setTimeout(() => rebuild(true), 250); };
+  $('refine').onclick = (e) => { const R = window.SpireGenerator.REFINE; R.on = !R.on; e.target.classList.toggle('on', R.on); rebuild(false); };
+  window.__showShape = showShape; showShape();
+  const h = location.hash.slice(1).split('/'); if (names[h[0]]) { cur = h[0]; box.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.k === cur)); } if (+h[1] > 0) seed = Math.floor(+h[1]);
+  window.CreatureArch.load(window.KIT_URL).then(() => fetch(window.KIT_URL)).then((r) => r.json()).then((d) => { pool = window.ForgeKit.pools(window.ForgeKit.tagRoles(d)); build(cur); $('msg').remove(); layout(); frame(); })
+    .catch((e) => { $('msg').textContent = 'Could not build the tower: ' + e.message; console.error(e); });
+}
+</script></body></html>

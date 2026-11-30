@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kit Gallery</title>
+<!-- Kit Gallery: hard-surface kit parts drawn by the hull grammar (js/hull-gen.js): bodies, plates, pods, rings, lenses; plus the shapes picked from earlier hulls. -->
+<style>
+  :root { --bg:#0b0c0e; --cell:#121418; --line:#23262c; --ink:#e8e6e1; --ink-2:#8b8a86; --accent:#d9b56a; --mono:ui-monospace,SFMono-Regular,Menlo,monospace; }
+  * { box-sizing:border-box; } html,body { margin:0; background:var(--bg); color:var(--ink); font:13px/1.45 Georgia,serif; }
+  header { display:flex; gap:14px; align-items:center; padding:12px 18px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  h1 { font-size:20px; font-style:italic; font-weight:400; margin:0; } .sub { color:var(--ink-2); max-width:520px; }
+  button, select { font:10px var(--mono); letter-spacing:.1em; text-transform:uppercase; background:var(--cell); color:var(--ink); border:1px solid var(--line); padding:6px 9px; cursor:pointer; }
+  button[aria-pressed="true"] { border-color:var(--accent); color:var(--accent); } a { text-decoration:none; }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+  .bar { display:flex; gap:12px; align-items:center; padding:10px 18px; border-bottom:1px solid var(--line); flex-wrap:wrap; position:sticky; top:0; background:var(--bg); z-index:5; }
+  .count { font:10px var(--mono); color:var(--ink-2); letter-spacing:.1em; text-transform:uppercase; }
+  #grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:1px; background:var(--line); padding:1px; }
+  .t { background:var(--cell); position:relative; aspect-ratio:1; cursor:pointer; } .t:hover { outline:1px solid var(--accent); outline-offset:-1px; z-index:1; }
+  .t svg { position:absolute; inset:18px 8px 8px; width:calc(100% - 16px); height:calc(100% - 26px); background:#a3a5a7; }
+  .t .n { position:absolute; left:8px; top:4px; font:9px var(--mono); letter-spacing:.1em; text-transform:uppercase; color:var(--ink-2); z-index:1; }
+  .sec { grid-column:1/-1; background:var(--bg); padding:14px 12px 6px; font:10px var(--mono); letter-spacing:.18em; text-transform:uppercase; color:var(--ink-2); } .sec b { color:var(--accent); font-weight:400; } .sec i { text-transform:none; letter-spacing:0; font:12px Georgia,serif; margin-left:8px; }
+  #big { position:fixed; inset:0; background:rgba(5,6,8,.92); display:none; z-index:20; align-items:center; justify-content:center; flex-direction:column; gap:10px; padding:16px; }
+  #big.on { display:flex; } #big .v { background:#a3a5a7; width:min(90vw,70vh); height:min(90vw,70vh); } #big svg { width:100%; height:100%; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Kit Gallery</h1>
+  <div class="sub">Your parts: HUD rings and panel cards. Tap a tile for a large view and the SVG.</div>
+  <div class="chips" style="margin-left:auto"><a href="index.html"><button>Drones</button></a><a href="gallery.html"><button>Generator</button></a><a href="hull.html"><button>Hulls</button></a><button aria-pressed="true">Kit</button><a href="walker.html"><button>Walkers</button></a><a href="parts.html"><button>Parts</button></a></div>
+</header>
+<div class="bar">
+  <div class="chips" id="tabs"></div>
+  <select id="pal"></select>
+  <button id="save">Save as one SVG</button>
+  <span class="count" id="count"></span>
+</div>
+<div id="grid"></div>
+<div id="big"><div class="v" id="bigv"></div><div class="chips"><button id="copy">Copy SVG</button><button id="close">Close</button></div></div>
+<script src="js/hull-gen.js"></script>
+<script>
+(function () {
+  'use strict';
+  const H = HullGen, P = () => H.PALETTES[pal.value], TAU = Math.PI * 2, f1 = (v) => v.toFixed(1);
+  const rng = (s) => { let a = (s >>> 0) || 1; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+  const $ = (id) => document.getElementById(id), grid = $('grid'), pal = $('pal'), tabs = $('tabs');
+  for (const k of Object.keys(H.PALETTES)) pal.add(new Option(H.PALETTES[k].name, k));
+  const LINE = '#0c0d10', d = (P, open) => H.dOf(P, open);
+  let seed0 = 1, tab = 'all', picks = null;
+
+  /* a tile is a function of the palette: () => svg string */
+  const wrap = (x0, y0, x1, y1, inner, m = 10) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${f1(x0 - m)} ${f1(y0 - m)} ${f1(x1 - x0 + 2 * m)} ${f1(y1 - y0 + 2 * m)}" stroke-linejoin="round">${inner}</svg>`;
+  const bbox = (polys) => { let a = 1e9, b = 1e9, c = -1e9, e = -1e9; for (const p of polys) for (const q of p) { a = Math.min(a, q[0]); c = Math.max(c, q[0]); b = Math.min(b, q[1]); e = Math.max(e, q[1]); } return [a, b, c, e]; };
+
+  /* ---- bodies: whole hulls, no horns, pods or hoop ---- */
+  function bodies(n) {
+    const out = [], ids = H.FORM_IDS;
+    for (let i = 0; i < n; i++) { const sd = seed0 * 100 + i * 7 + 3, R = H.fix(i < n * 0.6 ? H.likePicks(sd) : H.roll(sd, ids[i % ids.length])); R.p.pods = 0; R.p.hoop = 0;
+      const D = H.draw(R); out.push({ kind: 'bodies', key: [R.from || R.form, R.p.spine, R.p.rays, R.p.cuts, R.p.tip, R.p.tail, R.from ? Math.round(R.p.len * 2) : 0, R.p.stripe].join('|'), name: (R.from ? R.name : H.FORMS[R.form].name) + ' ' + R.seed, svg: (pl) => H.svg(D, pl), plates: D.plates.map((p, j) => ({ poly: p, stripe: D.kinds[j] === 'stripe' })) }); }
+    return out;
+  }
+  /* ---- plates: single shell plates cut out of those hulls, one of each pair ---- */
+  function plates(src, n) {
+    const out = [], seen = [];
+    for (const b of src) for (const pl of b.plates) { if (out.length >= n) break;
+      const cx = pl.poly.reduce((s, q) => s + q[0], 0) / pl.poly.length; if (cx < 200) continue;
+      const [x0, y0, x1, y1] = bbox([pl.poly]), w = x1 - x0, h = y1 - y0, key = Math.round(w / 12) + ':' + Math.round(h / 12); if (w < 28 || h < 28 || seen.includes(key)) continue; seen.push(key);
+      out.push({ kind: 'plates', name: 'Plate ' + (out.length + 1), svg: (pp) => wrap(x0, y0, x1, y1, `<path d="${d(pl.poly)}" fill="${pl.stripe ? H.PALETTES[pp].stripe : H.PALETTES[pp].shell}" stroke="${LINE}" stroke-width="1.2"/>`)}); }
+    return out;
+  }
+  /* ---- pods: an ogive from the grammar, with a band and a lit tip ---- */
+  function pods(n) {
+    const out = [], r = rng(seed0 * 977 + 13);
+    for (let i = 0; i < n; i++) { const len = 0.9 + r() * 0.5, w1 = 0.2 + r() * 0.22, w2 = 0.22 + r() * 0.3, tail = r() < 0.5;
+      const st = [[0, -len, 1], [w1 * 0.7, -len * 0.62], [w1, -len * 0.2], [w2, len * 0.3], [w2 * 0.75, len * 0.72, tail ? 1 : 0], [0, len * (tail ? 0.8 : 0.9), 1]], s = 60, hp = H.half(st, 8).map((q) => [q[0] * s, q[1] * s]);
+      const poly = hp.concat(hp.slice(1, -1).reverse().map((q) => [-q[0], q[1]])), by = r() * len * 0.5 * s - 4, bw = 5 + r() * 6, ring = r() < 0.5;
+      out.push({ kind: 'pods', key: [tail, ring, Math.round(len * 2.5), Math.round(w2 * 6), Math.round(w1 * 6)].join('|'), name: 'Pod ' + (i + 1), svg: (pp) => { const C = H.PALETTES[pp], [x0, y0, x1, y1] = bbox([poly]), wAt = (y) => { let m = 0; for (const q of hp) if (Math.abs(q[1] - y) < 6) m = Math.max(m, q[0]); return m; };
+        return wrap(x0, y0, x1, y1, `<path d="${d(poly)}" fill="${C.shell}" stroke="${LINE}" stroke-width="1.3"/>` +
+          `<path d="M${f1(-wAt(by))} ${f1(by)}L${f1(wAt(by))} ${f1(by)}L${f1(wAt(by + bw))} ${f1(by + bw)}L${f1(-wAt(by + bw))} ${f1(by + bw)}Z" fill="${C.stripe}" stroke="${LINE}" stroke-width="1"/>` +
+          (ring ? `<circle cx="0" cy="${f1(y1 * 0.45)}" r="${f1(wAt(y1 * 0.45) * 0.45)}" fill="#0a0f18" stroke="${LINE}"/><circle cx="0" cy="${f1(y1 * 0.45)}" r="${f1(wAt(y1 * 0.45) * 0.2)}" fill="${C.glow}"/>` : `<circle cx="0" cy="${f1(y0 + 7)}" r="3" fill="${C.glow}"/>`) +
+          `<path d="M0 ${f1(y0 + 14)}L0 ${f1(by - 3)}" stroke="${LINE}" stroke-width=".9" opacity=".75"/>`); } }); }
+    return out;
+  }
+  /* ---- rings: hoops and cages: full, broken, notched, double ---- */
+  function arc(r, a0, a1, w, n = 28) { const o = [], q = []; for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; o.push([Math.cos(a) * (r + w / 2), Math.sin(a) * (r + w / 2)]); q.push([Math.cos(a) * (r - w / 2), Math.sin(a) * (r - w / 2)]); } return o.concat(q.reverse()); }
+  function rings(n) {
+    const out = [], r = rng(seed0 * 631 + 7);
+    for (let i = 0; i < n; i++) { const R = 38 + r() * 8, w = 4 + r() * 8, segs = 1 + Math.floor(r() * 4), gap = r() < 0.4 ? 0 : 0.12 + r() * 0.3, dbl = r() < 0.3, ticks = r() < 0.5 ? 0 : 6 + Math.floor(r() * 12);
+      out.push({ kind: 'rings', key: [segs, gap ? 1 : 0, dbl ? 1 : 0, ticks ? 1 : 0].join('|'), name: 'Ring ' + (i + 1), svg: (pp) => { const C = H.PALETTES[pp]; let s = '';
+        for (let k = 0; k < segs; k++) { const a0 = k / segs * TAU + gap / 2, a1 = (k + 1) / segs * TAU - gap / 2; s += `<path d="${d(arc(R, a0, a1, w))}" fill="${C.frame}" stroke="${LINE}" stroke-width="1.2"/>`; if (gap) s += `<circle cx="${f1(Math.cos(a1 + gap / 2) * R)}" cy="${f1(Math.sin(a1 + gap / 2) * R)}" r="2.4" fill="${C.glow}"/>`; }
+        if (dbl) s += `<circle r="${f1(R - w * 1.6)}" fill="none" stroke="${C.shell}" stroke-width="${f1(w * 0.45)}"/><circle r="${f1(R - w * 1.6)}" fill="none" stroke="${LINE}" stroke-width=".8"/>`;
+        for (let k = 0; k < ticks; k++) { const a = k / ticks * TAU; s += `<path d="M${f1(Math.cos(a) * (R + w * 0.9))} ${f1(Math.sin(a) * (R + w * 0.9))}L${f1(Math.cos(a) * (R + w * 0.9 + 5))} ${f1(Math.sin(a) * (R + w * 0.9 + 5))}" stroke="${C.frame}" stroke-width="2.2"/>`; }
+        return wrap(-R - w - 8, -R - w - 8, R + w + 8, R + w + 8, s); } }); }
+    return out;
+  }
+  /* ---- lenses: bezel and socket: rings, iris blades, slit, lamp rows ---- */
+  function lenses(n) {
+    const out = [], r = rng(seed0 * 811 + 21), glows = [null, '#ff5a3a', '#7dffb0', '#c58cff', '#ffd070'];
+    for (let i = 0; i < n; i++) { const kind = ['rings', 'iris', 'slit', 'lamps'][i % 4], R = 30, ro = 0.5 + r() * 0.2, gl = glows[Math.floor(r() * glows.length)], bl = 5 + Math.floor(r() * 4);
+      out.push({ kind: 'lenses', key: kind, name: 'Lens ' + (i + 1), svg: (pp) => { const C = H.PALETTES[pp], g = gl || C.glow; let s = `<circle r="${R * 1.12}" fill="${C.frame}" stroke="${LINE}" stroke-width="1.2"/><circle r="${R * 0.8}" fill="#0a0f18" stroke="${LINE}"/>`;
+        if (kind === 'rings') s += `<circle r="${R * 0.55}" fill="none" stroke="${g}" stroke-width="1.4" opacity=".7"/><circle r="${R * ro * 0.5}" fill="${g}"/>`;
+        else if (kind === 'iris') { for (let k = 0; k < bl; k++) { const a = k / bl * TAU, b = a + TAU / bl * 0.92, q = [[0, 0], [Math.cos(a) * R * 0.74, Math.sin(a) * R * 0.74], [Math.cos(b) * R * 0.74, Math.sin(b) * R * 0.74]]; s += `<path d="${d(q)}" fill="${k % 2 ? C.hull : C.shell}" stroke="${LINE}" stroke-width=".9"/>`; } s += `<circle r="${R * 0.2}" fill="${g}" stroke="${LINE}"/>`; }
+        else if (kind === 'slit') s += `<path d="M${-R * 0.6} 0L${R * 0.6} 0" stroke="${g}" stroke-width="${f1(3 + r() * 3)}" stroke-linecap="round"/><path d="M${-R * 0.6} ${R * 0.22}L${R * 0.6} ${R * 0.22}" stroke="${g}" stroke-width="1.2" opacity=".5"/>`;
+        else { for (let k = 0; k < 3; k++) for (let m = 0; m < 3; m++) s += `<circle cx="${(k - 1) * R * 0.34}" cy="${(m - 1) * R * 0.34}" r="${R * 0.09}" fill="${g}" opacity="${(0.5 + 0.5 * r()).toFixed(2)}"/>`; }
+        return wrap(-R * 1.12, -R * 1.12, R * 1.12, R * 1.12, s); } }); }
+    return out;
+  }
+  /* ---- the shapes picked from earlier hulls ---- */
+  const PICK = [['gourd', 'Gourd'], ['visor', 'Visor'], ['dagger', 'Dagger']];
+  async function loadPicks() {
+    const out = [], pl = [];
+    for (const [id, nm] of PICK) { const t = await (await fetch('picks/' + id + '.svg')).text(); out.push({ kind: 'picks', name: nm, raw: t, svg: () => t });
+      // plates: the light-fill paths of the pick (shell and stripe colours), one of each mirrored pair
+      const doc = new DOMParser().parseFromString(t, 'image/svg+xml'); let k = 0;
+      doc.querySelectorAll('path').forEach((p) => { const fl = (p.getAttribute('fill') || '').toLowerCase(); if (fl !== '#e9e7e2' && fl !== '#c9a25a') return; const dd = p.getAttribute('d'), nums = (dd.match(/-?\d+\.?\d*/g) || []).map(Number), pts = []; for (let j = 0; j < nums.length; j += 2) pts.push([nums[j], nums[j + 1]]);
+        const cx = pts.reduce((s, q) => s + q[0], 0) / pts.length; if (cx < 200) return; const [x0, y0, x1, y1] = bbox([pts]); pl.push({ kind: 'picks', name: nm + ' plate ' + (++k), svg: (pp) => wrap(x0, y0, x1, y1, `<path d="${dd}" fill="${H.PALETTES[pp].shell}" stroke="${LINE}" stroke-width="1.2"/>`) }); }); }
+    return out.concat(pl);
+  }
+
+  /* ---- distinct parts only: draw each tile small, drop any that looks like one already kept ---- */
+  const N = 28;
+  function sig(svgText) { return new Promise((res) => { const im = new Image(); im.onload = () => { const c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d'); x.drawImage(im, 0, 0, N, N); const d = x.getImageData(0, 0, N, N).data, o = new Uint8Array(N * N);
+      for (let i = 0; i < N * N; i++) o[i] = d[i * 4 + 3] < 40 ? 255 : Math.min(3, Math.floor((d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11) / 64)); res(o); }; im.onerror = () => res(null); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgText.replace(/^<svg([^>]*?) width="[^"]*" height="[^"]*"/, '<svg$1').replace('<svg ', '<svg width="' + N + '" height="' + N + '" ')); }); }
+  function same(a, b) { let diff = 0, cov = 0; for (let i = 0; i < a.length; i++) { if (a[i] !== 255 || b[i] !== 255) { cov++; if (a[i] !== b[i]) diff++; } } return cov === 0 || diff / cov < 0.2; }
+  async function distinct(list) { const keep = [], sigs = []; let dropped = 0;
+    for (const t of list) { const g = await sig(t.svg('warframe')); if (!g) continue; if (t.key ? keep.some((o) => o.kind === t.kind && o.key === t.key) : sigs.some((h, i) => keep[i].kind === t.kind && same(g, h))) { dropped++; continue; } keep.push(t); sigs.push(g); }
+    const cnt = {}; for (const t of keep) if (/^(Plate|Pod|Ring|Lens) \d+$/.test(t.name)) { const w = t.name.split(' ')[0]; cnt[w] = (cnt[w] || 0) + 1; t.name = w + ' ' + cnt[w]; }
+    window.__kitDropped = dropped; return keep; }
+  /* ---- every distinct part on one SVG sheet, grouped by kind, each labelled ---- */
+  function sheet(pl) { const C = 6, cell = 120, pad = 14, lab = 14; let y = 30, out = '', last = '', col = 0;
+    for (const t of ALL) { if (t.kind !== last) { if (last) y += cell + lab + pad; col = 0; last = t.kind; out += `<text x="${pad}" y="${y + 14}" font-family="monospace" font-size="13" letter-spacing="2" fill="#d9b56a">${SEC[t.kind][0].toUpperCase()}</text>`; y += 26; }
+      else if (col === C) { col = 0; y += cell + lab + pad; }
+      const x = pad + col * (cell + pad), inner = t.svg(pl).replace(/^<svg xmlns="http:\/\/www.w3.org\/2000\/svg" /, '').replace(/^([^>]*?) width="[^"]*" height="[^"]*"/, '$1');
+      out += `<g><rect x="${x}" y="${y}" width="${cell}" height="${cell + lab}" fill="#a3a5a7"/><text x="${x + 4}" y="${y + 11}" font-family="monospace" font-size="8" fill="#2a2d33">${t.name}</text><svg x="${x + 4}" y="${y + lab}" width="${cell - 8}" height="${cell - 4}" ${inner}</g>`; col++; }
+    const W = pad + C * (cell + pad), Hh = y + cell + lab + pad;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${Hh}" width="${W}" height="${Hh}"><rect width="100%" height="100%" fill="#0b0c0e"/><text x="${pad}" y="20" font-family="Georgia,serif" font-style="italic" font-size="16" fill="#e8e6e1">Kit Gallery · ${ALL.length} distinct parts</text>${out}</svg>`; }
+  async function save() { const t = sheet(pal.value), name = 'forge-kit-' + pal.value + '.svg', blob = new Blob([t], { type: 'image/svg+xml' });
+    try { const dl = window.claude && window.claude.use ? await window.claude.use('downloads') : null; if (dl) { await dl.save({ filename: name, data: blob }); return; } } catch (e) { console.warn(e); }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+  $('save').onclick = () => save().then(() => { $('save').textContent = 'Saved'; setTimeout(() => $('save').textContent = 'Save as one SVG', 1400); });
+
+  /* ---- your HUD rings (hud-rings-40): drawn in the frame colour of the palette ---- */
+  async function hudRings() { try { const L = await (await fetch('hud/index.json')).json(), out = [];
+      for (const o of L) { const f = o.f || o, t = await (await fetch('hud/' + f)).text(), m = f.match(/hud-ring-(\d+)/); out.push({ kind: 'hud', name: 'HUD ring ' + (m ? +m[1] : out.length + 1), svg: (pp) => t.replace(/fill="#000000"/g, 'fill="' + H.PALETTES[pp].frame + '"') }); }
+      return out; } catch (e) { console.warn('hud', e); return []; } }
+  let huds = null, cardsT = null;
+  /* ---- your panel cards: both sets, each card as a part ---- */
+  async function panelCards() { try { const C = await (await fetch('cards.json')).json(), A = C.aspect, out = []; H.setCards(C);
+      for (const [nm, set] of Object.entries(C.sets)) set.forEach((c, i) => out.push({ kind: 'cards', key: nm + i, name: 'Card ' + nm + '·' + (i + 1), svg: (pp) => { const P = H.PALETTES[pp], s = 100, h = s * A, f = (v) => (v * s).toFixed(1);
+        let o = `<rect width="${s}" height="${h.toFixed(1)}" fill="${P.shell}" stroke="#0c0d10" stroke-width="1.2"/>`;
+        for (const L of c.lines) o += `<path d="M${L.map((q) => f(q[0]) + ' ' + f(q[1])).join('L')}" fill="none" stroke="#0c0d10" stroke-width="1.1"/>`;
+        for (const r of c.rects) o += `<rect x="${f(r[0])}" y="${f(r[1])}" width="${f(r[2])}" height="${f(r[3])}" fill="none" stroke="#0c0d10" stroke-width="1"/>`;
+        for (const r of c.bars) o += `<rect x="${f(r[0])}" y="${f(r[1])}" width="${f(Math.max(r[2], 0.015))}" height="${f(Math.max(r[3], 0.015))}" fill="#0c0d10"/>`;
+        return wrap(0, 0, s, h, o, 6); } }));
+      return out; } catch (e) { console.warn('cards', e); return []; } }
+
+  /* ---- the page ---- */
+  const SEC = { picks: ['Your picks', 'the three shapes you sent, and their plates'], bodies: ['Bodies', 'kin of your picks first, then the other planforms'], plates: ['Plates', 'single shell plates from those bodies'], pods: ['Pods', 'ogives with a band and a lamp'], rings: ['Rings', 'hoops and cages'], cards: ['Panel cards', 'your two sets (824623, 1534): the etch on every plate'], hud: ['HUD rings', 'the 40 you sent: the halos and lens bezels in the hull grammar'], lenses: ['Lenses', 'bezel and socket'] };
+  let ALL = [], cur = null;
+  async function build() {
+    if (!huds) huds = await hudRings(); if (!cardsT) cardsT = await panelCards();
+    ALL = await distinct([].concat(huds, cardsT));
+    render();
+  }
+  function render() {
+    grid.innerHTML = ''; let n = 0, last = '';
+    for (const t of ALL) { if (tab !== 'all' && t.kind !== tab) continue; if (t.kind !== last) { last = t.kind; const s = document.createElement('div'); s.className = 'sec'; s.innerHTML = `<b>${SEC[t.kind][0]}</b><i>${SEC[t.kind][1]}</i>`; grid.appendChild(s); }
+      const el = document.createElement('div'); el.className = 't'; el.innerHTML = `<div class="n">${t.name}</div>` + t.svg(pal.value); el.onclick = () => open(t); grid.appendChild(el); n++; }
+    $('count').textContent = n + ' distinct parts' + (window.__kitDropped ? ' · ' + window.__kitDropped + ' duplicates removed' : '');
+  }
+  function open(t) { cur = t.svg(pal.value); $('bigv').innerHTML = cur; $('big').classList.add('on'); }
+  $('close').onclick = () => $('big').classList.remove('on'); $('big').onclick = (e) => { if (e.target === $('big')) $('big').classList.remove('on'); };
+  $('copy').onclick = async () => { try { await navigator.clipboard.writeText(cur); $('copy').textContent = 'Copied'; } catch (e) { $('copy').textContent = 'Select failed'; } setTimeout(() => $('copy').textContent = 'Copy SVG', 1200); };
+  const T = [['all', 'All'], ['hud', 'HUD rings'], ['cards', 'Panel cards']];
+  for (const [k, l] of T) { const b = document.createElement('button'); b.textContent = l; b.setAttribute('aria-pressed', k === tab); b.onclick = () => { tab = k; [...tabs.children].forEach((c, i) => c.setAttribute('aria-pressed', T[i][0] === k)); render(); }; tabs.appendChild(b); }
+  pal.onchange = render; 
+  window.__kit = { build, sheet, get n() { return ALL.length; }, ALL: () => ALL };
+  build();
+})();
+</script>
+</body>
+</html>

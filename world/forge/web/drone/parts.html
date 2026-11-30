@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Part Forge</title>
+<!-- Part Forge: fins, plates and claws made by a shape grammar (js/part-gen.js), drawn by hand, or drawn with Claude (the sample capability, as Bestiary Forge does), made solid by PartSolid, saved into the kit for Drone Forge and Walker Forge. -->
+<style>
+  :root { --bg:#0b0c0e; --panel:#131518; --line:#25282e; --ink:#e6e2d8; --ink-2:#968f82; --ink-3:#5c574e; --accent:#d8b46a; --cell:#0f1013;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace; --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; background:var(--bg); color:var(--ink); font:13px/1.45 var(--serif); }
+  button,select { font:10px var(--mono); letter-spacing:.1em; text-transform:uppercase; color:var(--ink); background:transparent; border:1px solid var(--line); padding:6px 9px; border-radius:2px; cursor:pointer; }
+  button:hover,select:hover { border-color:var(--ink-3); } button[aria-pressed="true"] { border-color:var(--accent); color:var(--accent); }
+  select { background:var(--panel); text-transform:none; letter-spacing:0; }
+  header { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 20px; padding:12px 18px 10px; border-bottom:1px solid var(--line); }
+  h1 { font:italic 400 21px var(--serif); margin:0; } .sub { color:var(--ink-2); max-width:80ch; }
+  .app { display:grid; grid-template-columns:280px minmax(0,1fr); min-height:calc(100vh - 52px); }
+  aside { padding:14px 16px 28px; background:var(--panel); border-right:1px solid var(--line); display:flex; flex-direction:column; gap:14px; overflow:auto; max-height:calc(100vh - 52px); }
+  h2 { font:10px var(--mono); letter-spacing:.14em; text-transform:uppercase; color:var(--ink-3); margin:0 0 7px; font-weight:400; }
+  .chips { display:flex; flex-wrap:wrap; gap:5px; }
+  .row { display:flex; gap:6px; align-items:center; flex-wrap:wrap; font:10px var(--mono); color:var(--ink-2); letter-spacing:.06em; }
+  .sl { display:grid; grid-template-columns:1fr 38px; gap:0 8px; margin-bottom:6px; }
+  .sl label { font:10px var(--mono); letter-spacing:.08em; text-transform:uppercase; } .sl output { font:10px var(--mono); color:var(--ink-2); text-align:right; }
+  input[type=range] { grid-column:1/-1; width:100%; accent-color:var(--accent); margin:1px 0; }
+  .vrow { display:flex; flex-wrap:wrap; align-items:center; gap:4px; margin-bottom:5px; font:10px var(--mono); color:var(--ink-3); } .vrow span { width:46px; letter-spacing:.08em; text-transform:uppercase; }
+  .sw { width:18px; height:18px; padding:0; border:1px solid var(--line); border-radius:50%; font:10px var(--mono); color:var(--ink-2); background:transparent; } .sw.on { outline:1.5px solid var(--accent); outline-offset:1px; }
+  .slot { display:grid; grid-template-columns:62px 26px 1fr 26px; gap:4px; align-items:center; margin-bottom:4px; font:10px var(--mono); color:var(--ink-2); }
+  .slot button { padding:4px 0; } .slot span { text-align:center; color:var(--ink); }
+  .note { color:var(--ink-3); font-size:11px; }
+  main { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.5fr); gap:0; min-width:0; }
+  .pane { position:relative; border-right:1px solid var(--line); min-height:520px; }
+  .pane .tag { position:absolute; left:12px; top:10px; font:10px var(--mono); letter-spacing:.12em; text-transform:uppercase; color:var(--ink-3); z-index:2; pointer-events:none; }
+  .pane .tag b { color:var(--accent); font-weight:400; }
+  #sheet { position:absolute; inset:34px 0 0 0; overflow:auto; display:block; background:radial-gradient(ellipse at 50% 45%, #14171c 0%, var(--cell) 75%); }
+  #sheet svg { width:100%; height:100%; display:block; }
+  @media (max-width:1100px) { #sheet { position:relative; inset:auto; margin-top:30px; overflow-x:auto; } #sheet svg { min-width:640px; height:auto; } }
+  #c3 { position:absolute; inset:0; width:100%; height:100%; display:block; cursor:grab; }
+  .info { position:absolute; left:12px; bottom:10px; font:10px var(--mono); color:var(--ink-3); letter-spacing:.06em; pointer-events:none; }
+  .rules { position:absolute; right:12px; bottom:10px; font:10px var(--mono); color:var(--ink-2); text-align:right; line-height:1.6; pointer-events:none; }
+  #msg { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font:11px var(--mono); color:var(--ink-2); }
+  .pbtn { position:absolute; right:10px; top:6px; z-index:3; display:flex; gap:6px; }
+  #bloom { position:absolute; inset:0; z-index:4; display:none; background:rgba(11,12,14,.88); }
+  #bloom .cell { position:absolute; width:31%; aspect-ratio:1; transform:translate(-50%,-50%); background:var(--cell); border:1px solid var(--line); border-radius:50%; cursor:pointer; overflow:hidden; padding:0; }
+  #bloom .cell:hover { border-color:var(--accent); } #bloom .cell svg { width:100%; height:100%; } #bloom .cell span { position:absolute; left:0; right:0; bottom:9%; text-align:center; font:9px var(--mono); color:var(--ink-2); letter-spacing:.06em; }
+  #bloom .cell.me { border-color:var(--accent); cursor:default; }
+  #legend .lg { display:grid; grid-template-columns:12px 1fr auto; gap:8px; align-items:center; font:10px var(--mono); color:var(--ink-2); margin-bottom:6px; letter-spacing:.04em; }
+  #legend .lg i { width:10px; height:10px; border-radius:50%; display:block; } #legend .lg b { color:var(--ink); font-weight:400; }
+  body.field main { grid-template-columns:1fr; } body.field #pane2d, body.field #asmbtns, body.field #rules { display:none; }
+  @media (max-width:1100px) { .app { grid-template-columns:1fr; } aside { max-height:none; border-right:0; } main { grid-template-columns:1fr; } .pane { min-height:420px; border-right:0; border-bottom:1px solid var(--line); } }
+  main { grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) !important; } .gc[aria-pressed="true"] { border-color:var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Part Forge</h1>
+  <div class="sub">New fins, plates and claws for the kit: made by a shape grammar, drawn by hand, or drawn with Claude. Saved parts join the kit in Drone Forge and Walker Forge.</div>
+  <div class="chips" style="margin-left:auto"><a href="index.html"><button>Drones</button></a><a href="walker.html"><button>Walkers</button></a><button aria-pressed="true">Parts</button></div>
+</header>
+<div class="app">
+  <aside>
+    <div><h2>Part</h2><div class="chips" id="kinds"><button data-k="fin">Fin</button><button data-k="plate">Plate</button><button data-k="claw">Claw</button></div></div>
+    <div><h2>Make it by</h2><div class="chips" id="modes"><button data-m="gen">Generate</button><button data-m="draw">Draw</button><button data-m="ai">With Claude</button></div></div>
+    <div id="genbox">
+      <div class="row"><button id="prev">&lt;</button><span id="seedo" style="min-width:34px;text-align:center;color:var(--ink)">1</span><button id="next">&gt;</button><button id="roll">Reroll</button></div>
+      <div class="note" style="margin:6px 0">The grid shows twelve seeds; pick one to edit. The sliders change the one you picked.</div>
+      <div id="chiprows"></div><div id="sliders"></div><div class="row" id="toggles"></div>
+    </div>
+    <div id="drawbox" style="display:none">
+      <div class="chips" id="tools"><button data-t="outer">Outline</button><button data-t="hole">Cut-out</button><button data-t="line">Panel line</button></div>
+      <div class="note" style="margin:6px 0" id="toolnote"></div>
+      <div class="row"><label><input type="checkbox" id="mirror"> Mirror (plates)</label><label><input type="checkbox" id="snap" checked> Snap</label><label><input type="checkbox" id="smooth"> Smooth</label></div>
+      <div class="row" style="margin-top:6px"><button id="finish">Finish shape</button><button id="undo">Undo</button><button id="clearb">Clear</button></div>
+      <div class="note" style="margin-top:6px">Click to add points; drag a point to move it; double-click or Finish to close. The root (where it attaches) is the left edge.</div>
+    </div>
+    <div id="aibox" style="display:none">
+      <textarea id="brief" style="width:100%;height:90px;background:var(--cell);color:var(--ink);border:1px solid var(--line);font:12px var(--serif);padding:8px" placeholder="Describe the part: e.g. a swept fin with a stepped leading edge, three vent slots and a forked tip"></textarea>
+      <div class="row" style="margin-top:6px"><button id="aiNew">Draw it</button><button id="aiRefine">Refine my drawing</button><button id="aiVar">Four variations</button></div>
+      <div class="note" id="aimsg" style="margin-top:6px">Claude draws the outline, the cut-outs and the panel lines in the kit's hard-surface style; refine sends your current drawing back with the brief.</div>
+    </div>
+    <div><h2>Save</h2><div class="row"><input id="pname" placeholder="name" style="flex:1;background:var(--cell);color:var(--ink);border:1px solid var(--line);font:11px var(--mono);padding:6px"><button id="save">Save to kit</button></div>
+      <div class="note" id="savemsg" style="margin-top:6px">Fins join the fin slot, plates the plate slot, claws the claw slot, in this browser.</div></div>
+    <div><h2>My parts</h2><div id="mine" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px"></div></div>
+  </aside>
+  <main>
+    <div class="pane" id="pane2d"><span class="tag"><b>1</b> · Draw · outline, cut-outs, panel lines</span><div id="ed" style="position:absolute;inset:34px 0 0 0"></div><div id="grid" style="position:absolute;inset:34px 0 0 0;display:none;overflow:auto"></div></div>
+    <div class="pane" id="pane3d"><span class="tag"><b>2</b> · Made solid · PartSolid</span><canvas id="c3"></canvas><div class="info" id="info"></div></div>
+  </main>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/delaunator@5.0.0/delaunator.min.js"></script>
+<script src="js/part-solid.js"></script>
+<script src="js/part-gen.js"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+const $ = (id) => document.getElementById(id), PG = window.PartGen, PS = window.PartSolid;
+const LS = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } } };
+const KEY = 'forge:parts:custom', ROLE = { fin: 'fin', plate: 'shell', claw: 'tip' };
+const S = Object.assign({ kind: 'fin', mode: 'gen', seed: 1, tool: 'outer', over: {} }, LS.get('forge:parts:state', {}));
+let shape = null, draft = [], history = [];
+const save = () => LS.set('forge:parts:state', { kind: S.kind, mode: S.mode, seed: S.seed, tool: S.tool });
+
+/* ---------- generate ---------- */
+const GEN = {
+  fin: { chips: [['Tip', 'tip', PG.FIN_TIPS]], sl: [['Root width', 'root', 0.1, 0.45, 0.01], ['Sweep', 'sweep', -0.3, 0.6, 0.01], ['Bulge', 'bulge', -0.3, 0.45, 0.01], ['Trailing edge', 'asym', 0.3, 1.2, 0.01], ['Serrations', 'serr', 0, 9, 1], ['Serration depth', 'serrD', 2, 9, 0.1], ['Chamfer', 'chamfer', 0, 8, 0.1], ['Slots', 'slots', 0, 4, 1]], tg: [['Step', 'step'], ['Bolts', 'bolts'], ['Panel line', 'panel']] },
+  plate: { chips: [['Shape', 'base', PG.PLATE_BASES], ['Corners', 'corner', ['chamfer', 'round', 'sharp', 'notch']], ['Cut', 'cut', ['none', 'slots', 'keyhole', 'vents']], ['Bolts', 'bolts', [0, 2, 4]]], sl: [['Width', 'aspect', 0.2, 0.9, 0.01], ['Bend', 'bend', 0, 0.4, 0.01]], tg: [['Inset line', 'inset']] },
+  claw: { chips: [], sl: [['Hook', 'hook', 0, 0.8, 0.01], ['Root', 'root', 0.1, 0.4, 0.01], ['Chamfer', 'chamfer', 0, 6, 0.1]], tg: [['Barb', 'barb']] } };
+const make = (seed, over) => PG[S.kind](seed, over);
+function genControls() {
+  const G = GEN[S.kind], p = shape && shape.params ? shape.params : make(S.seed).params;
+  $('chiprows').innerHTML = G.chips.map(([lab, key, vals]) => `<h2 style="margin-top:8px">${lab}</h2><div class="chips" data-key="${key}">${vals.map((v) => `<button data-v="${v}" aria-pressed="${String(p[key]) === String(v)}">${v}</button>`).join('')}</div>`).join('');
+  $('sliders').innerHTML = '<div style="height:8px"></div>' + G.sl.map(([lab, key, a, b, st], i) => `<div class="sl"><label>${lab}</label><output id="so${i}">${(+p[key]).toFixed(st >= 1 ? 0 : 2)}</output><input type="range" id="sr${i}" data-key="${key}" min="${a}" max="${b}" step="${st}" value="${p[key]}"></div>`).join('');
+  $('toggles').innerHTML = G.tg.map(([lab, key]) => `<label><input type="checkbox" data-key="${key}"${p[key] ? ' checked' : ''}> ${lab}</label>`).join('');
+}
+$('chiprows').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; const key = b.parentElement.dataset.key, v = isNaN(+b.dataset.v) ? b.dataset.v : +b.dataset.v; S.over[key] = v; regen(); };
+$('sliders').oninput = (e) => { const key = e.target.dataset.key; if (!key) return; S.over[key] = +e.target.value; regen(); };
+$('toggles').onchange = (e) => { const key = e.target.dataset.key; if (!key) return; S.over[key] = e.target.checked; regen(); };
+function regen() { shape = make(S.seed, S.over); genControls(); drawEd(); bake(); }
+function drawGrid() {
+  const cells = []; for (let i = 0; i < 12; i++) { const sd = S.seed + i, sh = make(sd); cells.push(`<button class="gc" data-s="${sd}" style="padding:0;aspect-ratio:1;background:var(--cell)" aria-pressed="${sd === S.seed}">${thumb(sh)}</button>`); }
+  $('grid').innerHTML = `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:10px">${cells.join('')}</div>`;
+}
+$('grid').onclick = (e) => { const b = e.target.closest('.gc'); if (!b) return; S.seed = +b.dataset.s; S.over = {}; $('seedo').textContent = S.seed; regen(); showEditor(); save(); };
+function thumb(sh) { const b = PG.bounds(sh.outer), s = 90 / Math.max(b.x1 - b.x0, b.y1 - b.y0), tx = 50 - (b.x0 + b.x1) / 2 * s, ty = 50 + (b.y0 + b.y1) / 2 * s, P = (q) => `${(tx + q[0] * s).toFixed(1)},${(ty - q[1] * s).toFixed(1)}`;
+  return `<svg viewBox="0 0 100 100" style="width:100%;height:100%"><path d="M${sh.outer.map(P).join('L')}Z" fill="#22252b" stroke="#e6e2d8" stroke-width=".8"/>${sh.holes.map((H) => `<path d="M${H.map(P).join('L')}Z" fill="#0b0c0e" stroke="#d8b46a" stroke-width=".6"/>`).join('')}${sh.lines.map((Ln) => `<path d="M${Ln.map(P).join('L')}" fill="none" stroke="#d8b46a" stroke-width=".5"/>`).join('')}</svg>`; }
+
+/* ---------- the editor: the shape on a grid, points to drag; the draft being drawn ---------- */
+const VB = { x: -12, y: -62, w: 124, h: 124 };
+function drawEd() {
+  const sh = shape || { outer: [], holes: [], lines: [] }, P = (q) => `${q[0].toFixed(2)},${(-q[1]).toFixed(2)}`;
+  let g = ''; for (let x = -10; x <= 110; x += 10) g += `<line x1="${x}" y1="-60" x2="${x}" y2="60" stroke="${x === 0 ? '#5c574e' : '#1c1f24'}" stroke-width="${x === 0 ? 0.5 : 0.25}"/>`; for (let y = -60; y <= 60; y += 10) g += `<line x1="-10" y1="${y}" x2="110" y2="${y}" stroke="${y === 0 ? '#3a3d44' : '#1c1f24'}" stroke-width="0.25"/>`;
+  g += `<text x="-9" y="-56" font-size="3" fill="#5c574e" font-family="monospace">root</text><text x="100" y="-56" font-size="3" fill="#5c574e" font-family="monospace">tip</text>`;
+  if (sh.outer.length) g += `<path d="M${sh.outer.map(P).join('L')}Z" fill="#22252b" stroke="#e6e2d8" stroke-width=".5"/>`;
+  sh.holes.forEach((H) => { g += `<path d="M${H.map(P).join('L')}Z" fill="#0b0c0e" stroke="#d8b46a" stroke-width=".4"/>`; }); sh.lines.forEach((Ln) => { g += `<path d="M${Ln.map(P).join('L')}" fill="none" stroke="#d8b46a" stroke-width=".4" stroke-dasharray="1.2 .8"/>`; });
+  if (S.mode === 'draw') { sh.outer.forEach((q, i) => { g += `<circle class="hd" data-p="o${i}" cx="${q[0]}" cy="${-q[1]}" r="1.1" fill="#d8b46a"/>`; }); sh.holes.forEach((H, h) => H.forEach((q, i) => { g += `<circle class="hd" data-p="h${h}_${i}" cx="${q[0]}" cy="${-q[1]}" r=".8" fill="#7ad0ff"/>`; })); }
+  if (draft.length) { g += `<path d="M${draft.map(P).join('L')}" fill="none" stroke="#7ad0ff" stroke-width=".5"/>`; draft.forEach((q) => { g += `<circle cx="${q[0]}" cy="${-q[1]}" r=".9" fill="#7ad0ff"/>`; }); }
+  $('ed').innerHTML = `<svg id="eds" viewBox="${VB.x} ${VB.y} ${VB.w} ${VB.h}" style="width:100%;height:100%;display:block;cursor:crosshair">${g}</svg>`;
+}
+const toPt = (e) => { const s = $('eds'), r = s.getBoundingClientRect(), k = Math.min(r.width / VB.w, r.height / VB.h), ox = r.left + (r.width - VB.w * k) / 2, oy = r.top + (r.height - VB.h * k) / 2;
+  let x = (e.clientX - ox) / k + VB.x, y = -((e.clientY - oy) / k + VB.y); if ($('snap').checked) { x = Math.round(x / 2.5) * 2.5; y = Math.round(y / 2.5) * 2.5; } return [x, y]; };
+let drag = null, moved = false;
+$('ed').addEventListener('pointerdown', (e) => { if (S.mode !== 'draw') return; const h = e.target.closest('.hd'); moved = false;
+  if (h) { drag = h.dataset.p; history.push(JSON.stringify(shape)); e.target.setPointerCapture && e.target.setPointerCapture(e.pointerId); return; }
+  const q = toPt(e); if (S.tool === 'outer' && $('mirror').checked) q[1] = Math.max(0, q[1]); draft.push(q); drawEd(); });
+$('ed').addEventListener('pointermove', (e) => { if (!drag) return; const q = toPt(e); moved = true;
+  if (drag[0] === 'o') { const i = +drag.slice(1), o = shape.outer[i], twin = $('mirror').checked ? shape.outer.findIndex((p, j) => j !== i && Math.abs(p[0] - o[0]) < 0.01 && Math.abs(p[1] + o[1]) < 0.01) : -1; shape.outer[i] = q; if (twin >= 0) shape.outer[twin] = [q[0], -q[1]]; }
+  else { const [h, i] = drag.slice(1).split('_').map(Number); shape.holes[h][i] = q; } drawEd(); });
+addEventListener('pointerup', () => { if (drag) { drag = null; if (moved) bake(); } });
+$('ed').addEventListener('dblclick', () => finish());
+const chaikin = (P, closed) => { let Q = P; for (let it = 0; it < 2; it++) { const o = []; for (let i = 0; i < Q.length - (closed ? 0 : 1); i++) { const a = Q[i], b = Q[(i + 1) % Q.length]; o.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]); } if (!closed) { o.unshift(Q[0]); o.push(Q[Q.length - 1]); } Q = o; } return Q; };
+function finish() {
+  const pts = draft.filter((q, i) => !i || Math.hypot(q[0] - draft[i - 1][0], q[1] - draft[i - 1][1]) > 0.5); draft = [];
+  if (!shape) shape = { kind: S.kind, outer: [], holes: [], lines: [] };
+  history.push(JSON.stringify(shape));
+  if (S.tool === 'outer' && pts.length >= 3) { let o = $('mirror').checked ? PG.mirrorHalf(pts) : pts; if ($('smooth').checked) o = chaikin(o, true); if (PG.area(o) < 0) o.reverse(); shape.outer = o; }
+  if (S.tool === 'hole' && pts.length >= 3) shape.holes.push($('smooth').checked ? chaikin(pts, true) : pts);
+  if (S.tool === 'line' && pts.length >= 2) shape.lines.push($('smooth').checked ? chaikin(pts, false) : pts);
+  shape.kind = S.kind; delete shape.params; drawEd(); bake();
+}
+$('finish').onclick = finish;
+$('undo').onclick = () => { if (draft.length) { draft.pop(); drawEd(); return; } const h = history.pop(); if (h) { shape = JSON.parse(h); drawEd(); bake(); } };
+$('clearb').onclick = () => { history.push(JSON.stringify(shape)); shape = { kind: S.kind, outer: [], holes: [], lines: [] }; draft = []; drawEd(); bake(); };
+const TOOLN = { outer: 'Outline: the part’s silhouette. With Mirror on, draw the top half (above the centre line) and it is mirrored.', hole: 'Cut-out: a closed shape inside the outline, cut right through.', line: 'Panel line: an open stroke pressed in as a crease.' };
+$('tools').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; S.tool = b.dataset.t; draft = []; syncUI(); save(); };
+
+/* ---------- with Claude: sample (Bestiary Forge's route), one JSON shape back ---------- */
+let sample = null;
+if (window.claude && window.claude.use) window.claude.use('sample').then((s) => { sample = s; if (!s) $('aimsg').textContent = 'Drawing with Claude isn’t available in this view. Open the page in Claude.'; });
+else $('aimsg').textContent = 'Open this page in Claude to draw with Claude.';
+const r1 = (P) => P.map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
+function prompt(brief, cur, n) {
+  const ex = [PG[S.kind](3), PG[S.kind](7)].map((s) => JSON.stringify({ outer: r1(s.outer), holes: s.holes.map(r1), lines: s.lines.map(r1) }));
+  return `You draw parts for a sci-fi drone kit: ${S.kind === 'fin' ? 'fins (blades that stand out from the body)' : S.kind === 'plate' ? 'armour plates (panels laid on the body)' : 'claws (talons on an arm)'}. The style is hard-surface: mostly straight segments, chamfered corners, notches and steps, a few confident curves, cut-outs (slots, keyholes, bolt holes) and panel lines. Not organic.
+
+COORDINATES: x runs from 0 (the root, where the part attaches) to about 100 (the tip). y runs across, about -50 to 50. ${S.kind === 'plate' ? 'Plates are symmetric about y = 0 unless the brief says otherwise.' : 'Fins and claws need not be symmetric; the leading edge is on top (y > 0).'}
+SHAPE: "outer" is one closed outline, counter-clockwise, 10 to 48 points, never crossing itself. "holes" are closed shapes cut right through, each fully inside the outline with at least 3 units of margin, never touching each other. "lines" are open panel-line strokes inside the outline.
+EXAMPLES of the house style (from the kit's own grammar):
+${ex.join('\n')}
+${cur ? `CURRENT DRAWING to refine (keep what works, change what the brief asks):\n${JSON.stringify({ outer: r1(cur.outer), holes: cur.holes.map(r1), lines: cur.lines.map(r1) })}\n` : ''}BRIEF: ${brief || 'a new ' + S.kind + ' in the house style, clearly different from the examples'}
+${n > 1 ? `Return ${n} clearly different readings of the brief.` : ''}
+Answer with JSON only: ${n > 1 ? '{"parts":[{"name":"...","outer":[[x,y],...],"holes":[...],"lines":[...]}, ...]}' : '{"name":"two or three words","outer":[[x,y],...],"holes":[[[x,y],...]],"lines":[[[x,y],...]]}'}`;
+}
+const clean = (o) => { const sh = { kind: S.kind, outer: (o.outer || []).filter((q) => Array.isArray(q) && isFinite(q[0]) && isFinite(q[1])).map(([x, y]) => [Math.max(-20, Math.min(130, +x)), Math.max(-70, Math.min(70, +y))]), holes: (o.holes || []).filter((H) => Array.isArray(H) && H.length >= 3), lines: (o.lines || []).filter((L) => Array.isArray(L) && L.length >= 2), name: String(o.name || '').slice(0, 40) };
+  if (PG.area(sh.outer) < 0) sh.outer.reverse(); return PG.valid(sh) ? sh : null; };
+let busy = false;
+async function ask(n, refine) {
+  if (!sample || busy) return; busy = true; const brief = $('brief').value.trim(); $('aimsg').textContent = 'Claude is drawing…';
+  try { const v = await sample.json(prompt(brief, refine ? shape : null, n), { modelTier: 'default', cache: false });
+    const list = (n > 1 ? (v && v.parts) || [] : [v]).map(clean).filter(Boolean);
+    if (!list.length) { $('aimsg').textContent = 'That came back without a usable outline. Try again or reword the brief.'; return; }
+    if (n > 1) { aiPicks = list; $('grid').innerHTML = `<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;padding:10px">${list.map((sh, i) => `<button class="ap" data-i="${i}" style="padding:0;aspect-ratio:1;background:var(--cell);position:relative">${thumb(sh)}<span style="position:absolute;left:6px;bottom:4px;font:10px var(--mono);color:var(--ink-2)">${sh.name.replace(/[<>&]/g, '')}</span></button>`).join('')}</div>`; $('grid').style.display = 'block'; $('ed').style.display = 'none'; $('aimsg').textContent = 'Pick one to carry on with.'; }
+    else { history.push(JSON.stringify(shape)); shape = list[0]; if (list[0].name) $('pname').value = list[0].name; drawEd(); bake(); $('aimsg').textContent = 'Drawn. Refine it, or switch to Draw to move points.'; }
+  } catch (e) { $('aimsg').textContent = e && e.code === 'rate_limited' ? 'Too many requests; wait a moment.' : e && e.code === 'not_granted' ? 'Drawing with Claude isn’t allowed here.' : 'Claude couldn’t draw that. Try again.'; }
+  finally { busy = false; }
+}
+let aiPicks = [];
+$('grid').addEventListener('click', (e) => { const b = e.target.closest('.ap'); if (!b) return; history.push(JSON.stringify(shape)); shape = aiPicks[+b.dataset.i]; if (shape.name) $('pname').value = shape.name; showEditor(); drawEd(); bake(); });
+$('aiNew').onclick = () => ask(1, false); $('aiRefine').onclick = () => ask(1, true); $('aiVar').onclick = () => ask(4, false);
+
+/* ---------- 3D: the part made solid, slowly turning ---------- */
+const cv = $('c3'), renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true }); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0b0d11); scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+const key = new THREE.DirectionalLight(0xfff0dd, 2.2); key.position.set(-3, 4, 5); scene.add(key); const rim = new THREE.DirectionalLight(0x88bbff, 1.6); rim.position.set(3, 2, -5); scene.add(rim);
+const cam = new THREE.PerspectiveCamera(32, 1, 0.1, 100); cam.position.set(0, 0.6, 4.2); cam.lookAt(0, 0, 0);
+const mat = new THREE.MeshStandardMaterial({ color: 0xe9e4d8, metalness: 0.15, roughness: 0.32, side: THREE.DoubleSide }), holder = new THREE.Group(); scene.add(holder); let mesh = null;
+function bake() {
+  if (mesh) { holder.remove(mesh); mesh.geometry.dispose(); mesh = null; }
+  if (!shape || !PG.valid(shape)) { $('info').textContent = 'Draw an outline to see it solid'; return; }
+  try { const p = PG.part(shape, 'preview'), rd = PS.read(p.svg), b = PS.build(rd, { mode: S.kind === 'plate' ? 'plate' : 'blade', thick: S.kind === 'plate' ? 0.3 : 0.6, inner: 0.35, crease: 0.55, edge: 0.06, res: 64, grid: 180, holes: p.holes });
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(b.positions), 3)); g.setIndex(new THREE.BufferAttribute(b.indices, 1)); g.computeVertexNormals(); g.computeBoundingBox();
+    const bb = g.boundingBox, c = bb.getCenter(new THREE.Vector3()), s = 2.2 / Math.max(bb.max.x - bb.min.x, bb.max.y - bb.min.y); g.translate(-c.x, -c.y, -c.z); g.scale(s, s, s);
+    mesh = new THREE.Mesh(g, mat); holder.add(mesh); $('info').textContent = `${S.kind} · ${shape.outer.length} outline points · ${shape.holes.length} cut-outs · ${shape.lines.length} panel lines · ${Math.round(b.tris).toLocaleString()} triangles`;
+  } catch (e) { console.error(e); $('info').textContent = 'That outline could not be made solid (does it cross itself?)'; }
+}
+function resize() { const r = cv.getBoundingClientRect(); renderer.setSize(r.width, r.height, false); cam.aspect = r.width / Math.max(1, r.height); cam.updateProjectionMatrix(); }
+addEventListener('resize', resize);
+let t = 0, last = performance.now(); function loop(now) { const dt = (now - last) / 1000; last = now; t += dt; holder.rotation.y = Math.sin(t * 0.5) * 0.9; holder.rotation.x = -0.25 + Math.sin(t * 0.33) * 0.12; renderer.render(scene, cam); requestAnimationFrame(loop); }
+
+/* ---------- saving into the kit (this browser): Drone Forge and Walker Forge merge these into their pools ---------- */
+function mine() { return LS.get(KEY, { parts: {}, pool: { fin: [], shell: [], tip: [] } }); }
+function drawMine() { const M = mine(), ids = Object.keys(M.parts).reverse();
+  $('mine').innerHTML = ids.length ? ids.map((id) => { const p = M.parts[id]; return `<div style="position:relative;aspect-ratio:1;background:var(--cell);border:1px solid var(--line)" title="${(p.species || '').replace(/["<>&]/g, '')}">${p.shape ? thumb(p.shape) : ''}<button data-del="${id}" style="position:absolute;right:2px;top:2px;padding:1px 5px">×</button><span style="position:absolute;left:4px;bottom:2px;font:9px var(--mono);color:var(--ink-3)">${id}</span></div>`; }).join('') : '<div class="note" style="grid-column:1/-1">Nothing saved yet.</div>'; }
+$('mine').onclick = (e) => { const b = e.target.closest('[data-del]'); if (!b) return; const M = mine(), id = b.dataset.del; delete M.parts[id]; for (const k of Object.keys(M.pool)) M.pool[k] = M.pool[k].filter((x) => x !== id); LS.set(KEY, M); drawMine(); };
+$('save').onclick = () => { if (!shape || !PG.valid(shape)) { $('savemsg').textContent = 'Nothing to save yet: draw or pick an outline.'; return; }
+  const M = mine(), id = 'C' + Date.now().toString(36).slice(-5).toUpperCase(), name = $('pname').value.trim() || (S.kind + ' ' + id), p = PG.part(Object.assign({}, shape, { kind: S.kind }), id, name);
+  M.parts[id] = p; (M.pool[ROLE[S.kind]] = M.pool[ROLE[S.kind]] || []).push(id);
+  $('savemsg').textContent = LS.set(KEY, M) ? `Saved as ${id}. It is in the ${S.kind === 'plate' ? 'plate' : S.kind} slot in Drone Forge and Walker Forge (this browser).` : 'Could not save in this browser (storage is off).'; drawMine(); };
+
+/* ---------- modes ---------- */
+function showEditor() { $('grid').style.display = 'none'; $('ed').style.display = 'block'; }
+function syncUI() {
+  document.querySelectorAll('#kinds button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.k === S.kind)));
+  document.querySelectorAll('#modes button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.m === S.mode)));
+  document.querySelectorAll('#tools button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.t === S.tool)));
+  $('genbox').style.display = S.mode === 'gen' ? 'block' : 'none'; $('drawbox').style.display = S.mode === 'draw' ? 'block' : 'none'; $('aibox').style.display = S.mode === 'ai' ? 'block' : 'none';
+  $('toolnote').textContent = TOOLN[S.tool]; $('seedo').textContent = S.seed; drawEd();
+}
+$('kinds').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; S.kind = b.dataset.k; S.over = {}; $('mirror').checked = S.kind === 'plate'; shape = make(S.seed); genControls(); if (S.mode === 'gen') { drawGrid(); $('grid').style.display = 'block'; $('ed').style.display = 'none'; } syncUI(); bake(); save(); };
+$('modes').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; S.mode = b.dataset.m; draft = []; if (S.mode === 'gen') { drawGrid(); $('grid').style.display = 'block'; $('ed').style.display = 'none'; } else showEditor(); syncUI(); save(); };
+$('prev').onclick = () => { S.seed = Math.max(1, S.seed - 12); S.over = {}; drawGrid(); $('grid').style.display = 'block'; $('ed').style.display = 'none'; syncUI(); save(); };
+$('next').onclick = () => { S.seed += 12; S.over = {}; drawGrid(); $('grid').style.display = 'block'; $('ed').style.display = 'none'; syncUI(); save(); };
+$('roll').onclick = () => { S.seed = 1 + Math.floor(Math.random() * 9000); S.over = {}; drawGrid(); $('grid').style.display = 'block'; $('ed').style.display = 'none'; syncUI(); save(); };
+
+$('mirror').checked = S.kind === 'plate'; shape = make(S.seed); genControls(); syncUI(); drawMine(); resize(); bake();
+if (S.mode === 'gen') { drawGrid(); $('grid').style.display = 'block'; $('ed').style.display = 'none'; }
+requestAnimationFrame(loop);
+window.__parts = { S, get shape() { return shape; }, set shape(v) { shape = v; drawEd(); bake(); }, regen, finish, draft: () => draft };
+</script>
+</body>
+</html>

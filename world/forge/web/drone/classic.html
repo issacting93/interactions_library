@@ -1,0 +1,512 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drone Forge</title>
+<!--
+  Drone Forge, rebuilt the Bestiary Forge way: a drone is designed first as a 2D sheet of kit parts (js/drone-kit.js), then the same recipe is
+  built in 3D with the tower studio's builders (js/drone-mass.js: PartSolid for the kit parts, TowerMass.lathe for the core, TowerSweep for
+  orbit rings, arches and collars), worn in the tower studio's per-part looks (js/look-gl.js, unchanged), and rigged: hover, gaze, petals on
+  hinges, fins on springs, rings spinning, split halves breathing, arms solved by the repo's IK (js/ik.js, packages/motion/ik.js).
+  References: Halo's Monitors and Sentinels, Destiny's Ghosts and Servitors (shape language only).
+-->
+<style>
+  :root { --bg:#0b0c0e; --panel:#131518; --line:#25282e; --ink:#e6e2d8; --ink-2:#968f82; --ink-3:#5c574e; --accent:#d8b46a; --cell:#0f1013;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace; --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; background:var(--bg); color:var(--ink); font:13px/1.45 var(--serif); }
+  button,select { font:10px var(--mono); letter-spacing:.1em; text-transform:uppercase; color:var(--ink); background:transparent; border:1px solid var(--line); padding:6px 9px; border-radius:2px; cursor:pointer; }
+  button:hover,select:hover { border-color:var(--ink-3); } button[aria-pressed="true"] { border-color:var(--accent); color:var(--accent); }
+  select { background:var(--panel); text-transform:none; letter-spacing:0; }
+  header { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 20px; padding:12px 18px 10px; border-bottom:1px solid var(--line); }
+  h1 { font:italic 400 21px var(--serif); margin:0; } .sub { color:var(--ink-2); max-width:80ch; }
+  .app { display:grid; grid-template-columns:280px minmax(0,1fr); min-height:calc(100vh - 52px); }
+  aside { padding:14px 16px 28px; background:var(--panel); border-right:1px solid var(--line); display:flex; flex-direction:column; gap:14px; overflow:auto; max-height:calc(100vh - 52px); }
+  h2 { font:10px var(--mono); letter-spacing:.14em; text-transform:uppercase; color:var(--ink-3); margin:0 0 7px; font-weight:400; }
+  .chips { display:flex; flex-wrap:wrap; gap:5px; }
+  .row { display:flex; gap:6px; align-items:center; flex-wrap:wrap; font:10px var(--mono); color:var(--ink-2); letter-spacing:.06em; }
+  .sl { display:grid; grid-template-columns:1fr 38px; gap:0 8px; margin-bottom:6px; }
+  .sl label { font:10px var(--mono); letter-spacing:.08em; text-transform:uppercase; } .sl output { font:10px var(--mono); color:var(--ink-2); text-align:right; }
+  input[type=range] { grid-column:1/-1; width:100%; accent-color:var(--accent); margin:1px 0; }
+  .vrow { display:flex; flex-wrap:wrap; align-items:center; gap:4px; margin-bottom:5px; font:10px var(--mono); color:var(--ink-3); } .vrow span { width:46px; letter-spacing:.08em; text-transform:uppercase; }
+  .sw { width:18px; height:18px; padding:0; border:1px solid var(--line); border-radius:50%; font:10px var(--mono); color:var(--ink-2); background:transparent; } .sw.on { outline:1.5px solid var(--accent); outline-offset:1px; }
+  .slot { display:grid; grid-template-columns:62px 26px 1fr 26px; gap:4px; align-items:center; margin-bottom:4px; font:10px var(--mono); color:var(--ink-2); }
+  .slot button { padding:4px 0; } .slot span { text-align:center; color:var(--ink); }
+  .note { color:var(--ink-3); font-size:11px; }
+  main { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.5fr); gap:0; min-width:0; }
+  .pane { position:relative; border-right:1px solid var(--line); min-height:520px; }
+  .pane .tag { position:absolute; left:12px; top:10px; font:10px var(--mono); letter-spacing:.12em; text-transform:uppercase; color:var(--ink-3); z-index:2; pointer-events:none; }
+  .pane .tag b { color:var(--accent); font-weight:400; }
+  #sheet { position:absolute; inset:34px 0 0 0; overflow:auto; display:block; background:radial-gradient(ellipse at 50% 45%, #14171c 0%, var(--cell) 75%); }
+  #sheet svg { width:100%; height:100%; display:block; }
+  @media (max-width:1100px) { #sheet { position:relative; inset:auto; margin-top:30px; overflow-x:auto; } #sheet svg { min-width:640px; height:auto; } }
+  #c3 { position:absolute; inset:0; width:100%; height:100%; display:block; cursor:grab; }
+  .info { position:absolute; left:12px; bottom:10px; font:10px var(--mono); color:var(--ink-3); letter-spacing:.06em; pointer-events:none; }
+  .rules { position:absolute; right:12px; bottom:10px; font:10px var(--mono); color:var(--ink-2); text-align:right; line-height:1.6; pointer-events:none; }
+  #msg { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font:11px var(--mono); color:var(--ink-2); }
+  .pbtn { position:absolute; right:10px; top:6px; z-index:3; display:flex; gap:6px; }
+  #bloom { position:absolute; inset:0; z-index:4; display:none; background:rgba(11,12,14,.88); }
+  #bloom .cell { position:absolute; width:31%; aspect-ratio:1; transform:translate(-50%,-50%); background:var(--cell); border:1px solid var(--line); border-radius:50%; cursor:pointer; overflow:hidden; padding:0; }
+  #bloom .cell:hover { border-color:var(--accent); } #bloom .cell svg { width:100%; height:100%; } #bloom .cell span { position:absolute; left:0; right:0; bottom:9%; text-align:center; font:9px var(--mono); color:var(--ink-2); letter-spacing:.06em; }
+  #bloom .cell.me { border-color:var(--accent); cursor:default; }
+  #legend .lg { display:grid; grid-template-columns:12px 1fr auto; gap:8px; align-items:center; font:10px var(--mono); color:var(--ink-2); margin-bottom:6px; letter-spacing:.04em; }
+  #legend .lg i { width:10px; height:10px; border-radius:50%; display:block; } #legend .lg b { color:var(--ink); font-weight:400; }
+  body.field main { grid-template-columns:1fr; } body.field #pane2d, body.field #asmbtns, body.field #rules { display:none; }
+  @media (max-width:1100px) { .app { grid-template-columns:1fr; } aside { max-height:none; border-right:0; } main { grid-template-columns:1fr; } .pane { min-height:420px; border-right:0; border-bottom:1px solid var(--line); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Drone Forge</h1>
+  <div class="sub">Designed as a 2D sheet of kit parts, built in 3D from the same recipe, rigged, and set loose in a field where each kind sees creatures its own way.</div>
+  <div class="chips" style="margin-left:auto"><a href="index.html"><button title="the rebuilt, kit-first Drone Forge">Kit-first</button></a><a href="walker.html"><button>Walkers</button></a><a href="parts.html"><button>Parts</button></a></div><div class="chips" id="tabs"><button data-t="forge" aria-pressed="true">Forge</button><button data-t="field">Field</button></div>
+</header>
+<div class="app">
+  <aside>
+   <div id="fieldside" style="display:none;flex-direction:column;gap:14px">
+    <div><h2>Field</h2><div class="note">Five drones and six species of kit creature in the dark. Each drone kind sees in its own way; what it sees lights up. Drag to orbit, wheel to zoom.</div></div>
+    <div id="legend"></div>
+    <div class="row"><button id="fping">Ping</button><button id="fswarm">Launch / recall swarm</button></div>
+    <div class="row"><button id="fasm">Break and reassemble</button><button id="fnew">New field</button></div>
+    <div class="row"><label><input type="checkbox" id="ffog" checked> Fog of war</label></div>
+    <div class="note" id="fstats"></div>
+   </div>
+   <div id="forgeside" style="display:flex;flex-direction:column;gap:14px">
+    <div><h2>Kind</h2><div class="chips" id="kinds"></div><div class="note" id="kindref" style="margin-top:6px"></div></div>
+    <div><h2>Seed</h2><div class="row"><button id="prev">&lt;</button><span id="seedo" style="min-width:34px;text-align:center;color:var(--ink)">1</span><button id="next">&gt;</button><button id="roll">Reroll</button></div></div>
+    <div><h2>Kit parts</h2><div id="slots"></div><div class="note">Each slot cycles through the kit's own drawings for that role.</div></div>
+    <div><h2>Symmetry</h2><div class="chips" id="syms"></div><div class="note" style="margin-top:5px" id="symnote"></div></div>
+    <div><h2>Body</h2><div class="chips" id="forms"></div></div>
+    <div><h2>Role</h2><div class="note" style="margin-bottom:5px">Senses with</div><div class="chips" id="senses"></div><div class="note" style="margin:8px 0 5px">Moves by</div><div class="chips" id="moves"></div></div>
+    <div><h2>Shape</h2><div id="sliders"></div></div>
+    <div><h2>Arch</h2><div class="chips" id="arches"></div></div>
+    <div><h2>Look</h2><select id="look" style="width:100%"></select><div id="vary" style="margin-top:8px"></div>
+      <div id="paintbox" style="display:none;margin-top:10px"><h2>Painted (Specimen)</h2><div id="psl"></div><div class="note">Specimen's painted layer, after Arcane: light cut into flat steps along brush strokes, warm light and cool shade, an ink line at each part's rim.</div></div>
+      <div id="metalbox" style="display:none;margin-top:10px"><h2>Metal finish</h2><select id="surf" style="width:100%;margin-bottom:8px"></select><div id="msl"></div><div class="note">Spine Machines' metal: one height field per finish, triplanar, with parallax and grunge, under a studio light. Lamps stay Specimen's energy.</div></div>
+      <div class="row" style="margin-top:8px"><label><input type="checkbox" id="anim" checked> Animate</label><label><input type="checkbox" id="track" checked> Follow pointer</label></div></div>
+    <div class="row"><button id="glb" title="a .zip holding the .glb (parts as a hierarchy, plain PBR materials) and the recipe">Export 3D</button><button id="copy">Copy recipe</button><button id="paste">Paste recipe</button></div>
+    <textarea id="pastebox" placeholder="Paste a recipe here, then press Apply" style="display:none;width:100%;height:64px;background:var(--cell);color:var(--ink);border:1px solid var(--line);font:10px var(--mono);padding:6px"></textarea>
+    <div class="note">Shapes referenced from Halo's Monitors and Sentinels and Destiny's Ghosts and Servitors: one dominant core, one leading lens, radial plates, paired fins, orbit rings clear of the body, every joint collared.</div>
+   </div>
+  </aside>
+  <main>
+    <div class="pane" id="pane2d"><span class="tag"><b>1</b> · Design · kit sheet</span><div id="sheet"></div><div id="bloom"></div><div class="pbtn"><button id="bloomb">Bloom</button></div></div>
+    <div class="pane" id="pane3d"><span class="tag" id="tag3"><b>2</b> · Built · 3D, rigged</span><div class="pbtn" id="asmbtns"><button id="asm">Assemble</button><button id="brk">Break</button></div><canvas id="c3"></canvas><div id="msg">Loading the kit…</div><div class="info" id="info"></div><div class="rules" id="rules"></div></div>
+  </main>
+</div>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script src="https://cdn.jsdelivr.net/npm/delaunator@5.0.0/delaunator.min.js"></script>
+<script src="js/part-solid.js"></script>
+<script src="js/tower-mass.js"></script>
+<script src="js/tower-sweep.js"></script>
+<script src="js/ik.js"></script>
+<script src="js/look-gl.js"></script>
+<script src="js/drone-kit.js"></script>
+<script src="js/drone-sheet.js"></script>
+<script src="js/drone-mass.js"></script>
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+window.THREE = THREE;
+await import('./js/metal-surface.js');
+await import('./js/drone-rig.js');
+await import('./js/drone-field.js');
+(() => {
+'use strict';
+const $ = (id) => document.getElementById(id), DK = window.DroneKit, DM = window.DroneMass;
+const store = { get(k, d) { try { const v = localStorage.getItem('forge:drone3:' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem('forge:drone3:' + k, JSON.stringify(v)); } catch {} } };
+let KIT = null, recipe = null, built = null;
+const S = Object.assign({ kind: 'watcher', seed: 1, look: 'brass', anim: true, track: true }, store.get('state', {}));
+
+/* ---------------- looks: the tower studio's groups and materials ---------------- */
+const GROUPS = ['body', 'trim', 'fins', 'lamps', 'panes', 'collar'];
+const MATN = { plain: 0, skin: 1, glass: 2, ember: 3, shell: 4, golem: 5, energy: 6 }, GROWN = { none: 0, moss: 1, frost: 2, rust: 3, fungus: 4 };
+const GROW_COLORS = { moss: ['#34521f', '#8fae4a'], frost: ['#8fb4cc', '#f4fbff'], rust: ['#5e2a12', '#d0773a'], fungus: ['#8a7d66', '#f1e6cc'] };
+const BASE = { vein: 0.6, veinSize: 1, opacity: 1, emissive: 0, fresnel: 0.5, grain: 1, roughness: 0.6, grow: 'none', growAmount: 0.5, growClump: 0.5, paint: 0, paintSteps: 4, paintBrush: 1, paintWobble: 0.3, paintTemp: 0.6, paintDetail: 0.5, paintOutline: 0.5, blocks: 0 };
+const L = (o) => Object.assign({}, BASE, o);
+const ZAC = {"body":{"vein":0.35,"fresnel":0.25,"grain":1.7,"grow":"moss","growAmount":0.35,"colors":["#6e6c64","#1b1a17","#ff8a3d","#d3d6c6","#8a7f6a"],"material":"golem","blocks":1},"trim":{"vein":0,"emissive":0.05,"fresnel":0.6,"grow":"none","material":"plain","colors":["#8a3e00","#3a2a0c","#ffe08a","#0f77ff","#8a6a2a"]},"fins":{"vein":0,"emissive":0.05,"fresnel":0.6,"material":"plain","colors":["#8a3e00","#3a2a0c","#ffe08a","#0f77ff","#8a6a2a"]},"lamps":{"vein":0.6,"fresnel":0.7,"grain":1.75,"colors":["#2a1a9a","#080428","#3f9bff","#b8c4ff","#ff5fb4"],"material":"energy"},"panes":{"vein":0.7,"veinSize":1.3,"emissive":0.45,"fresnel":0.6,"colors":["#37b3af","#0f2429","#7df3bc","#b4eee6","#e97e49"],"material":"glass"},"collar":{"material":"plain","colors":["#b8764a","#2a1408","#ffcf9a","#f0c9a0","#8a4a22"],"vein":0.2,"fresnel":0.55,"grain":1.2,"roughness":0.5}};
+const LOOKS = {
+  protoss: { name: 'Gold over blue (Protoss shell)', fin: { surf: 'plain', grunge: 0.1 }, g: {   // after the shelled orbs: gold armour, ivory panels, the core and channels in blue light
+    body: { metal: true, color: '#d6a447', metalness: 1, rough: 0.28 }, fins: { metal: true, color: '#efe8d8', metalness: 0.1, rough: 0.3 },
+    trim: { metal: true, color: '#26406e', metalness: 0.6, rough: 0.35 }, collar: { metal: true, color: '#e8c06a', metalness: 1, rough: 0.22 },
+    lamps: { material: 'energy', colors: ['#0a3a7a', '#020a1a', '#5ab4ff', '#d6efff', '#8ad0ff'], vein: 0.7, fresnel: 0.8, grain: 1.75 }, panes: { material: 'glass', colors: ['#2a6fd0', '#061428', '#8fc8ff', '#d6efff', '#5ab4ff'], vein: 0.5, emissive: 0.15 } } },
+  coral: { name: 'Coral and cream, yellow stripe', fin: { surf: 'plain', grunge: 0.05 }, g: {   // after the X drone: one calm warm colour, a stripe, a cold eye
+    body: { metal: true, color: '#e8735a', metalness: 0, rough: 0.42 }, fins: { metal: true, color: '#f1eadb', metalness: 0, rough: 0.35 },
+    trim: { metal: true, color: '#f2c14a', metalness: 0.2, rough: 0.4 }, collar: { metal: true, color: '#3a3d44', metalness: 0.7, rough: 0.4 },
+    lamps: { material: 'energy', colors: ['#0a4a6a', '#020b14', '#4fd8ff', '#c8f8ff', '#9af0ff'], vein: 0.6, fresnel: 0.8, grain: 1.75 }, panes: { material: 'glass', colors: ['#2a9fc4', '#071a24', '#8ff0ff', '#c8f6ff', '#4fd8ff'], vein: 0.4, emissive: 0.1 } } },
+  obsidian: { name: 'Obsidian and ember', fin: { surf: 'plain', grunge: 0.2 }, g: {
+    body: { metal: true, color: '#121214', metalness: 0.4, rough: 0.18 }, fins: { metal: true, color: '#1a1a1d', metalness: 0.5, rough: 0.25 },
+    trim: { metal: true, color: '#b8643a', metalness: 1, rough: 0.3 }, collar: { metal: true, color: '#3a2a22', metalness: 0.8, rough: 0.4 },
+    lamps: { material: 'energy', colors: ['#6a1a04', '#140402', '#ff6a2a', '#ffd0a0', '#ff8a3d'], vein: 0.7, fresnel: 0.8, grain: 1.75 }, panes: { material: 'glass', colors: ['#b04a1a', '#1a0804', '#ff9a5a', '#ffd8b8', '#ff6a2a'], vein: 0.5, emissive: 0.2 } } },
+  jade: { name: 'Jade ceramic, gold, white light', fin: { surf: 'plain', grunge: 0.06 }, g: {
+    body: { metal: true, color: '#4f8f7a', metalness: 0, rough: 0.2 }, fins: { metal: true, color: '#e9efe8', metalness: 0, rough: 0.25 },
+    trim: { metal: true, color: '#d9a93a', metalness: 1, rough: 0.25 }, collar: { metal: true, color: '#1f3a32', metalness: 0.3, rough: 0.4 },
+    lamps: { material: 'energy', colors: ['#3a5a50', '#0a1410', '#e8fff6', '#ffffff', '#b8f0dc'], vein: 0.5, fresnel: 0.8, grain: 1.75 }, panes: { material: 'glass', colors: ['#6ab09a', '#0a1a14', '#c8fff0', '#ffffff', '#9af0d8'], vein: 0.4, emissive: 0.1 } } },
+  slate: { name: 'Slate and sodium', fin: { surf: 'panels', grunge: 0.4 }, g: {
+    body: { metal: true, color: '#5d6b7a', metalness: 0.5, rough: 0.5 }, fins: { metal: true, color: '#8a96a3', metalness: 0.5, rough: 0.45 },
+    trim: { metal: true, color: '#2a2f36', metalness: 0.9, rough: 0.35, wrap: true }, collar: { metal: true, color: '#e8862a', metalness: 0.3, rough: 0.4 },
+    lamps: { material: 'energy', colors: ['#6a3a04', '#140a02', '#ffb43a', '#fff0c0', '#ffc86a'], vein: 0.6, fresnel: 0.7, grain: 1.75 }, panes: { material: 'glass', colors: ['#b07a2a', '#1a1004', '#ffd08a', '#fff2c8', '#ffb43a'], vein: 0.4, emissive: 0.12 } } },
+  racing: { name: 'Racing white, red, black', fin: { surf: 'plain', grunge: 0.04 }, g: {
+    body: { metal: true, color: '#f4f4f2', metalness: 0, rough: 0.22 }, fins: { metal: true, color: '#d8262e', metalness: 0.1, rough: 0.3 },
+    trim: { metal: true, color: '#18191c', metalness: 0.5, rough: 0.35 }, collar: { metal: true, color: '#d8262e', metalness: 0.2, rough: 0.3 },
+    lamps: { material: 'energy', colors: ['#2a3a6a', '#04081a', '#bcd4ff', '#ffffff', '#8ab0ff'], vein: 0.5, fresnel: 0.8, grain: 1.75 }, panes: { material: 'glass', colors: ['#4a6ab0', '#0a1024', '#c8d8ff', '#ffffff', '#8ab0ff'], vein: 0.4, emissive: 0.1 } } },
+  bronze: { name: 'Bronze and patina (metal)', fin: { surf: 'panels', grunge: 0.7, wear: 0.8 }, g: {
+    body: { metal: true, color: '#4f8a78', metalness: 0.35, rough: 0.6 }, fins: { metal: true, color: '#8a5a2e', metalness: 1, rough: 0.4 },
+    trim: { metal: true, color: '#a8743a', metalness: 1, rough: 0.35 }, collar: { metal: true, color: '#d8b04a', metalness: 1, rough: 0.25 },
+    lamps: { material: 'energy', colors: ['#0a4a6a', '#020b14', '#4fd8ff', '#c8f8ff', '#9af0ff'], vein: 0.7, fresnel: 0.8, grain: 1.75 }, panes: { material: 'glass', colors: ['#2a9fc4', '#071a24', '#8ff0ff', '#c8f6ff', '#4fd8ff'], vein: 0.4, emissive: 0.1 } } },
+  moss: { name: 'Olive drab and brass', fin: { surf: 'greeble', grunge: 0.6 }, g: {
+    body: { metal: true, color: '#5a5f3a', metalness: 0.2, rough: 0.65 }, fins: { metal: true, color: '#3e4228', metalness: 0.2, rough: 0.6 },
+    trim: { metal: true, color: '#b8933a', metalness: 1, rough: 0.35 }, collar: { metal: true, color: '#26281c', metalness: 0.6, rough: 0.5 },
+    lamps: { material: 'energy', colors: ['#2a5a0a', '#081402', '#9aff5a', '#e8ffc8', '#c8ff8a'], vein: 0.6, fresnel: 0.7, grain: 1.75 }, panes: { material: 'glass', colors: ['#5ab02a', '#0a1a04', '#c8ff9a', '#f0ffd8', '#9aff5a'], vein: 0.4, emissive: 0.12 } } },
+  ivory: { name: 'Ivory, silver, violet light', fin: { surf: 'plain', grunge: 0.05 }, g: {
+    body: { metal: true, color: '#efe9dc', metalness: 0, rough: 0.25 }, fins: { metal: true, color: '#c9ccd2', metalness: 1, rough: 0.2 },
+    trim: { metal: true, color: '#b8bcc4', metalness: 1, rough: 0.18 }, collar: { metal: true, color: '#4a3a6a', metalness: 0.4, rough: 0.35 },
+    lamps: { material: 'energy', colors: ['#3a1a6a', '#0a0414', '#b88aff', '#efe0ff', '#c8a0ff'], vein: 0.6, fresnel: 0.8, grain: 1.75 }, panes: { material: 'glass', colors: ['#7a4ab0', '#120a24', '#d0b0ff', '#f4ecff', '#b88aff'], vein: 0.4, emissive: 0.12 } } },
+  forerunner: { name: 'Forerunner steel', g: {
+    body: { material: 'golem', colors: ['#7f838a', '#16181c', '#4fd8ff', '#d8dde2', '#5d6168'], vein: 0.22, fresnel: 0.35, emissive: 0.55, grain: 1.1, roughness: 0.45 },
+    trim: { material: 'plain', colors: ['#a3a8ae', '#1d2025', '#9ff0ff', '#e4e8ec', '#7d8288'], vein: 0, fresnel: 0.55 },
+    fins: { material: 'plain', colors: ['#c3c7cc', '#24272c', '#9ff0ff', '#eef2f4', '#8d9298'], vein: 0, fresnel: 0.6 },
+    lamps: { material: 'plain', colors: ['#47dcff', '#0a3a52', '#c8f8ff', '#ffffff', '#7ae8ff'], vein: 0, emissive: 0.5, fresnel: 0.8 },
+    panes: { material: 'glass', colors: ['#2a9fc4', '#071a24', '#8ff0ff', '#c8f6ff', '#4fd8ff'], vein: 0.5, emissive: 0.08 },
+    collar: { material: 'plain', colors: ['#3b3f45', '#0e1013', '#4fd8ff', '#9aa0a6', '#2a2d32'], vein: 0, fresnel: 0.5, emissive: 0.15 } } },
+  ghost: { name: 'Ghost shell, white and gilt', g: {
+    body: { material: 'plain', colors: ['#e9e6dc', '#4a4a46', '#ffffff', '#f6f3ea', '#c9c2b0'], vein: 0, fresnel: 0.35 },
+    trim: { material: 'plain', colors: ['#c9a24a', '#3a2a0c', '#ffe08a', '#f3dca0', '#8a6a2a'], vein: 0, fresnel: 0.6, emissive: 0.05 },
+    fins: { material: 'plain', colors: ['#f2efe6', '#55534c', '#ffffff', '#ffffff', '#d8d1bf'], vein: 0, fresnel: 0.45 },
+    lamps: { material: 'plain', colors: ['#5aa7ff', '#0b2244', '#d6ecff', '#ffffff', '#8ac4ff'], vein: 0, emissive: 0.5, fresnel: 0.8 },
+    panes: { material: 'glass', colors: ['#3a6fb0', '#0a1424', '#9cc8ff', '#d6ecff', '#5aa7ff'], vein: 0.4, emissive: 0.08 },
+    collar: { material: 'plain', colors: ['#c9a24a', '#3a2a0c', '#ffe08a', '#f3dca0', '#8a6a2a'], vein: 0, fresnel: 0.6 } } },
+  servitor: { name: 'Servitor, shell and ember', g: {
+    body: { material: 'shell', colors: ['#5a3a86', '#120a1c', '#c890ff', '#e2ccff', '#4fe0c0'], vein: 0.3, fresnel: 0.5 },
+    trim: { material: 'golem', colors: ['#4a4650', '#141218', '#c890ff', '#bdb6c8', '#3a3640'], vein: 0.3, emissive: 0.4, grain: 1 },
+    fins: { material: 'plain', colors: ['#2e2a36', '#0b0a0e', '#c890ff', '#8a8496', '#24202a'], vein: 0, fresnel: 0.7 },
+    lamps: { material: 'ember', colors: ['#3a1a4a', '#12061a', '#ff7ad8', '#ffd0f0', '#ff4fb0'], vein: 0, emissive: 0.8 },
+    panes: { material: 'glass', colors: ['#7a3ab0', '#160a24', '#e09cff', '#f0d6ff', '#c870ff'], vein: 0.5, emissive: 0.4 },
+    collar: { material: 'plain', colors: ['#8a6a2a', '#2a1a08', '#ffd08a', '#e8c890', '#6a4a1a'], vein: 0, fresnel: 0.5 } } },
+  brass: { name: 'Brass and verdigris, painted', g: {   // after Arcane's props: two metals, patina in the seams, painted in flat steps with light edges
+    body: { material: 'plain', colors: ['#5f8f7c', '#12241f', '#8fc4ad', '#d9f0e2', '#3f6b5c'], vein: 0, paint: 1, paintSteps: 4, fresnel: 0.3, grow: 'rust', growColors: ['#7a3f24', '#c9834a'], growAmount: 0.5, growClump: 0.6 },
+    trim: { material: 'plain', colors: ['#8f5636', '#24100a', '#c98a60', '#f0c0a0', '#7a3a1c'], vein: 0, paint: 1, fresnel: 0.3 },
+    fins: { material: 'plain', colors: ['#c08a4a', '#2a1a0c', '#e8b870', '#f0d9a8', '#8a5a2a'], vein: 0, paint: 1, fresnel: 0.3 },
+    collar: { material: 'plain', colors: ['#d8b04a', '#3a2a0c', '#fff0b0', '#fff2c8', '#a8862a'], vein: 0, paint: 1, emissive: 0.12, fresnel: 0.7 },
+    lamps: { material: 'energy', colors: ['#0a4a6a', '#020b14', '#4fd8ff', '#c8f8ff', '#9af0ff'], vein: 0.7, fresnel: 0.8, grain: 1.75 }, panes: { material: 'glass', colors: ['#2a9fc4', '#071a24', '#8ff0ff', '#c8f6ff', '#4fd8ff'], vein: 0.4, emissive: 0.1 } } },
+  porcelain: { name: 'Porcelain, gold joints, blue ornament', fin: { surf: 'plain', grunge: 0.08 }, g: {   // after the porcelain automaton: calm glossy shells, the works in gold, ornament only on the calm faces
+    body: { metal: true, color: '#f2efe8', metalness: 0.0, rough: 0.16 }, fins: { metal: true, color: '#f2efe8', metalness: 0.0, rough: 0.2 },
+    trim: { metal: true, color: '#d9a93a', metalness: 1, rough: 0.24 }, collar: { metal: true, color: '#3f6fb8', metalness: 0.1, rough: 0.35 },
+    lamps: { material: 'energy', colors: ['#6a4a10', '#140a02', '#ffcf5a', '#fff0c0', '#ffb84a'], vein: 0.6, fresnel: 0.7, grain: 1.75 }, panes: { material: 'glass', colors: ['#c9a24a', '#1a1204', '#ffe08a', '#fff2c8', '#ffb84a'], vein: 0.3, emissive: 0.1 } } },
+  gilt: { name: 'Gilt line on black', fin: { surf: 'plain', grunge: 0.15 }, g: {   // after the gold-inlaid armour: a dark matte body, the drawing in bright gold
+    body: { metal: true, color: '#1d1a17', metalness: 0.5, rough: 0.5 }, fins: { metal: true, color: '#24201c', metalness: 0.6, rough: 0.42 },
+    trim: { metal: true, color: '#2e2822', metalness: 0.8, rough: 0.35 }, collar: { metal: true, color: '#ffcf5a', metalness: 1, rough: 0.2, glow: 0.5 },
+    lamps: { material: 'energy', colors: ['#6a4a10', '#140a02', '#ffd76a', '#fff0c0', '#ffb84a'], vein: 0.6, fresnel: 0.7, grain: 1.75 }, panes: { material: 'glass', colors: ['#c9a24a', '#1a1204', '#ffe08a', '#fff2c8', '#ffb84a'], vein: 0.3, emissive: 0.15 } } },
+  'metal-bone': { name: 'Spine metal: bone, gold, energy', fin: { surf: 'panels' }, g: {
+    body: { metal: true, color: '#e6e1d6', metalness: 0.3, lights: true, accent: '#f2c400' }, trim: { metal: true, color: '#2b2e34', metalness: 0.95, wrap: true },
+    fins: { metal: true, color: '#e6e1d6', metalness: 0.3 }, collar: { metal: true, color: '#f2c400', metalness: 0.9, wrap: true, rough: 0.35 },
+    lamps: { material: 'energy', colors: ['#7a4a10', '#140a02', '#ffcf5a', '#fff0c0', '#ff8a3d'], vein: 0.6, fresnel: 0.7, grain: 1.75 }, panes: { material: 'glass', colors: ['#c9a24a', '#1a1204', '#ffe08a', '#fff2c8', '#ffb84a'], vein: 0.4, emissive: 0.1 } } },
+  'metal-gun': { name: 'Spine metal: gunmetal, cyan energy', fin: { surf: 'greeble' }, g: {
+    body: { metal: true, color: '#7c838d', metalness: 0.5, lights: true, accent: '#35e0d0' }, trim: { metal: true, color: '#17191d', metalness: 0.95, wrap: true },
+    fins: { metal: true, color: '#9aa1ab', metalness: 0.6 }, collar: { metal: true, color: '#17191d', metalness: 0.95, wrap: true },
+    lamps: { material: 'energy', colors: ['#0a3a5a', '#020b14', '#35e0d0', '#c8fff8', '#7af0ff'], vein: 0.6, fresnel: 0.7, grain: 1.75 }, panes: { material: 'glass', colors: ['#2a9fc4', '#071a24', '#8ff0ff', '#c8f6ff', '#35e0d0'], vein: 0.4, emissive: 0.08 } } },
+  'metal-ox': { name: 'Spine metal: oxblood, ember energy', fin: { surf: 'voronoi' }, g: {
+    body: { metal: true, color: '#e8dfd2', metalness: 0.3, lights: true, accent: '#ff5a36' }, trim: { metal: true, color: '#4a0f1a', metalness: 0.8, wrap: true },
+    fins: { metal: true, color: '#4a0f1a', metalness: 0.7 }, collar: { metal: true, color: '#2b2e34', metalness: 0.95, wrap: true },
+    lamps: { material: 'energy', colors: ['#5a0a1a', '#14020a', '#ff5a36', '#ffd0b0', '#ff3b8a'], vein: 0.6, fresnel: 0.7, grain: 1.75 }, panes: { material: 'glass', colors: ['#a02a2a', '#1a0606', '#ff9a7a', '#ffd6c8', '#ff5a36'], vein: 0.4, emissive: 0.08 } } },
+  tower: { name: "Zac's tower look", g: ZAC },
+  painted: { name: 'Painted', g: {
+    body: { material: 'plain', colors: ['#d9d4c6', '#3a382f', '#ffe7b0', '#f4f0e4', '#8d887a'], vein: 0, paint: 1, fresnel: 0.4 },
+    trim: { material: 'plain', colors: ['#e7c35a', '#4a3a10', '#fff0b0', '#fff6d6', '#a8862a'], vein: 0, paint: 1 },
+    fins: { material: 'plain', colors: ['#e9e4d6', '#4a473e', '#ffffff', '#ffffff', '#a8a291'], vein: 0, paint: 1 },
+    lamps: { material: 'plain', colors: ['#5aa7ff', '#0b2244', '#d6ecff', '#ffffff', '#8ac4ff'], vein: 0, emissive: 0.5 },
+    panes: { material: 'glass', colors: ['#3a6fb0', '#0a1424', '#9cc8ff', '#d6ecff', '#5aa7ff'], vein: 0.3, emissive: 0.08 },
+    collar: { material: 'plain', colors: ['#2b4743', '#0b1412', '#7fe0c8', '#a8c8c0', '#1d302d'], vein: 0, paint: 1 } } }
+};
+
+/* ---------------- three ---------------- */
+const cv = $('c3'), renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0b0d11);
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;   // Spine Machines' lighting for the metal
+const sun = new THREE.DirectionalLight(0xfff0dc, 1.7); sun.position.set(3, 6, 4); scene.add(sun);
+const rimL = new THREE.DirectionalLight(0x7fd0ff, 1.5); rimL.position.set(-4, 2.5, -6); scene.add(rimL);   // a warm key and a cool light from behind, as the references are lit
+const cam = new THREE.PerspectiveCamera(34, 1, 0.05, 200), camF = cam;
+const V3 = (h) => { const n = parseInt(h.slice(1), 16); return new THREE.Vector3((n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255); };   // raw, as the Specimen shader expects (no colour management)
+const SH = { uSplitPx: { value: 0 }, uMode: { value: 2 }, uH: { value: 4 }, uC: { value: new THREE.Vector3() }, uTimeL: { value: 0 }, uBase: { value: new THREE.Color(0xb39d78) }, uLight: { value: new THREE.Vector3(-0.5, 0.75, 0.55) }, uLd: { value: new THREE.Vector3(-0.5, 0.75, 0.55) }, uBlend: { value: 0.85 }, uFoot: { value: 0.4 }, uRimJ: { value: 1 } };
+const mkU = () => Object.assign({}, SH, { uTint: { value: 0 }, uPal: { value: [0, 1, 2, 3, 4].map(() => new THREE.Vector3()) }, uMat: { value: 5 }, uPat: { value: 3 }, uSeedL: { value: 3 }, uVein: { value: 0.35 }, uFres: { value: 0.25 }, uOpac: { value: 1 }, uEmis: { value: 0 }, uVSize: { value: 1 },
+  uGrain: { value: 1 }, uRough: { value: 0.6 }, uGrow: { value: 1 }, uGrowA: { value: 0.35 }, uGrowP: { value: 0.5 }, uGrowC: { value: [new THREE.Vector3(), new THREE.Vector3()] }, uSeedG: { value: 3 },
+  uPaint: { value: 0 }, uPaintS: { value: 4 }, uPaintB: { value: 1 }, uPaintW: { value: 0.3 }, uPaintT: { value: 0.6 }, uPaintD: { value: 0.5 }, uPaintO: { value: 0.5 }, uCourse: { value: 0 } });
+const Us = GROUPS.map(mkU), mats = Us.map((uu) => new THREE.ShaderMaterial({ vertexShader: LookGL.VS, fragmentShader: LookGL.FS, uniforms: uu, extensions: { derivatives: true }, side: THREE.DoubleSide }));
+const MS = window.MetalSurface, metalMats = GROUPS.map(() => MS.shader(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide })));
+let surfKey = '';
+function metalCfg(g, lk) {   // Spine Machines' paint(), for one look group
+  const mt = metalMats[g], F = MS.FIN, sf = F.surf !== 'plain' && MS.SURF ? MS.SURF[lk.wrap ? 'wrap' : 'unit'] : null; mt.defines = mt.defines || {}; delete mt.defines.TRI;
+  mt.color.set(lk.color); mt.map = null; mt.roughness = lk.rough == null ? 0.55 : lk.rough; mt.metalness = lk.metalness == null ? 0.3 : lk.metalness; mt.envMapIntensity = 1;
+  mt.normalMap = sf ? sf.normal : null; mt.roughnessMap = mt.metalnessMap = mt.aoMap = sf ? sf.orm : null; mt.emissiveMap = sf && lk.lights ? sf.emis : null;
+  if (sf) { mt.defines.TRI = ''; mt.userData.uTri.value = lk.wrap ? 2.6 : 1.7; mt.map = sf.color; mt.roughness = 1; mt.normalScale.set(F.relief, F.relief); mt.aoMapIntensity = 1; }
+  if (mt.emissiveMap) { mt.emissive.set(lk.accent || '#f2c400'); mt.emissiveIntensity = F.lights * 2.2; } else if (lk.glow) { mt.emissive.set(lk.color); mt.emissiveIntensity = lk.glow; } else { mt.emissive.set('#000000'); mt.emissiveIntensity = 0; }
+  mt.needsUpdate = true;
+}
+/* colour variations on top of any look: the glow (lamps and glass), the accent (collars and joints), the body (shells and fins) */
+const GLOWS = { cyan: ['#0a4a6a', '#020b14', '#4fd8ff', '#c8f8ff', '#9af0ff'], blue: ['#0a3a7a', '#020a1a', '#5ab4ff', '#d6efff', '#8ad0ff'], violet: ['#3a1a6a', '#0a0414', '#b88aff', '#efe0ff', '#c8a0ff'],
+  magenta: ['#5a0a4a', '#14020e', '#ff5ad0', '#ffd0f0', '#ff8ae0'], crimson: ['#6a0a10', '#140204', '#ff3a4a', '#ffc8cc', '#ff6a74'], ember: ['#6a1a04', '#140402', '#ff6a2a', '#ffd0a0', '#ff8a3d'],
+  gold: ['#6a4a10', '#140a02', '#ffcf5a', '#fff0c0', '#ffb84a'], green: ['#2a5a0a', '#081402', '#9aff5a', '#e8ffc8', '#c8ff8a'], white: ['#4a5258', '#0a0c0e', '#f2fbff', '#ffffff', '#d0e8f4'] };
+const ACCENTS = { gold: '#d9a93a', copper: '#b8643a', chrome: '#c9ccd2', black: '#1a1b1e', 'blue enamel': '#2f5fb0', 'red enamel': '#c0282e', jade: '#3f8a6e', white: '#f0ede6' };
+const BODIES = { ivory: '#efe9dc', white: '#f6f6f4', gunmetal: '#3a3e45', black: '#141416', 'teal patina': '#4f8f7a', coral: '#e8735a', 'deep blue': '#22345a', oxblood: '#5a1a1e', sand: '#cdb68a', olive: '#5a5f3a', gold: '#d6a447' };
+const sh = (hex, k) => { const c = new THREE.Color(hex); return '#' + (k >= 0 ? c.lerp(new THREE.Color(1, 1, 1), k) : c.lerp(new THREE.Color(0, 0, 0), -k)).getHexString(); };
+const palOf = (hex) => [hex, sh(hex, -0.82), sh(hex, 0.35), sh(hex, 0.7), sh(hex, -0.3)];
+function lookSet() {
+  const base = LOOKS[S.look] || LOOKS.forerunner, g = JSON.parse(JSON.stringify(base.g)), V = S.vary || {};
+  if (V.glow && GLOWS[V.glow]) { for (const k of ['lamps', 'panes']) if (g[k]) { if (g[k].metal) g[k] = { material: k === 'panes' ? 'glass' : 'energy', vein: 0.5 }; g[k].colors = GLOWS[V.glow].slice(); } }
+  const tint = (k, hex) => { const o = g[k]; if (!o) return; if (o.metal) o.color = hex; else { o.colors = palOf(hex); delete o.growColors; } };
+  if (V.accent && ACCENTS[V.accent]) tint('collar', ACCENTS[V.accent]);
+  if (V.body && BODIES[V.body]) { tint('body', BODIES[V.body]); tint('fins', BODIES[V.body]); }
+  return Object.assign({}, base, { g });
+}
+function applyLook() {
+  const set = lookSet();
+  if (set.fin) { const want = JSON.stringify(Object.assign({}, set.fin, S.fin || {})); if (want !== surfKey) { surfKey = want; MS.build(Object.assign({ surf: 'panels', seed: 1, wear: 0.6, gloss: 0.8, relief: 1.2, lights: 1.2, grunge: 0.5, pom: 0.03 }, set.fin, S.fin || {})); } }
+  $('metalbox').style.display = set.fin ? 'block' : 'none'; $('paintbox').style.display = set.g.body.metal ? 'none' : 'block';
+  { const lc = (set.g.lamps && set.g.lamps.colors) ? set.g.lamps.colors[2] : '#66ddff'; RIGS.forEach((r) => { if (r.glow) r.glow.material.color.set(lc); }); }
+  GROUPS.forEach((gid, g) => {
+    const raw = set.g[gid] || set.g.trim;
+    if (raw.metal) { metalCfg(g, raw); RIGS.forEach((r) => r.meshes.forEach((e) => { if (e.g === g) e.m.material = metalMats[g]; })); return; }
+    RIGS.forEach((r) => r.meshes.forEach((e) => { if (e.g === g) e.m.material = mats[g]; }));
+    const lk = Object.assign(L(raw), gid === 'lamps' || gid === 'panes' ? {} : (S.paintSet || {})), uu = Us[g];
+    uu.uMat.value = MATN[lk.material]; uu.uPat.value = lk.vein > 0 ? 3 : 0; uu.uSeedL.value = uu.uSeedG.value = S.seed % 9 + 1;
+    lk.colors.forEach((c, i) => uu.uPal.value[i].copy(V3(c))); (lk.growColors || GROW_COLORS[lk.grow] || GROW_COLORS.moss).forEach((c, i) => uu.uGrowC.value[i].copy(V3(c)));
+    uu.uVein.value = lk.vein; uu.uVSize.value = lk.veinSize; uu.uOpac.value = lk.opacity; uu.uEmis.value = lk.emissive; uu.uFres.value = lk.fresnel; uu.uRough.value = lk.roughness;
+    uu.uGrow.value = GROWN[lk.grow] || 0; uu.uGrowA.value = lk.growAmount; uu.uGrowP.value = lk.growClump;
+    uu.uPaint.value = lk.paint; uu.uPaintS.value = lk.paintSteps; uu.uPaintB.value = lk.paintBrush; uu.uPaintW.value = lk.paintWobble; uu.uPaintT.value = lk.paintTemp; uu.uPaintD.value = lk.paintDetail; uu.uPaintO.value = lk.paintOutline;
+    uu.uCourse.value = lk.blocks ? 1 : 0; uu.uGrain.value = SH.uH.value / (9 * 0.9 * lk.grain * 0.4);   // drone scale: stones about a sixth the size of a tower's
+    const m = mats[g]; m.transparent = lk.material === 'glass' || lk.material === 'energy'; m.depthWrite = !m.transparent || lk.material === 'glass'; m.blending = lk.material === 'energy' ? THREE.AdditiveBlending : THREE.NormalBlending; m.needsUpdate = true;
+  });
+}
+// a soft round shadow under the drone
+const shadow = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 4, 64, 64, 64); g.addColorStop(0, 'rgba(0,0,0,0.55)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false })); m.rotation.x = -Math.PI / 2; scene.add(m); return m; })();
+const grid = new THREE.GridHelper(40, 40, 0x1c2026, 0x15181d); scene.add(grid);
+
+/* ---------------- the rig (js/drone-rig.js) ---------------- */
+let rig = null;
+const RIGS = new Set();   // every rig on any stage: a look change reaches all of their meshes
+function matFor(g) { const set = lookSet(), raw = set.g[GROUPS[g]] || set.g.trim; return raw.metal ? metalMats[g] : mats[g]; }
+function makeRig(R) { const r = window.DroneRig.create(R, KIT.parts, { groups: GROUPS, matFor }); RIGS.add(r); return r; }
+function dropRig(r) { if (!r) return; RIGS.delete(r); r.dispose(); }
+function buildRig() {
+  dropRig(rig); rig = makeRig(recipe); built = rig.built; scene.add(rig.root);
+  const ext = built.extent, H = ext * 2.2; SH.uH.value = H; SH.uC.value.set(0, 0, 0);
+  shadow.scale.set(ext * 2.4, ext * 2.4, 1); applyLook();
+  hoverY = rig.hoverY; shadow.position.y = 0.01; grid.position.y = 0;
+  if (!keep) { dist = ext * 4.4 + 2; tgt.set(0, hoverY, 0); rig.assemble(1); }
+  $('info').textContent = recipe.name + ' · seed ' + recipe.seed + ' · ' + Math.round(rig.tris).toLocaleString() + ' triangles · ' + built.pieces.length + ' pieces · drag to orbit, wheel to zoom';
+  $('rules').innerHTML = grammar(recipe).map(([ok, t]) => (ok ? '✓ ' : '· ') + t).join('<br>');
+  $('msg').style.display = 'none';
+}
+let hoverY = 2, keep = false;
+function grammar(R) {
+  const c = R.core.r, appN = R.fins.n + R.shell.n + R.arms.n, PL = DroneKit.plan(R), lost = Math.max(0, R.fins.n - PL.fins.length) + Math.max(0, R.arms.n - PL.arms.length) + (PL.move.length ? 0 : 1) + (R.role.sense !== 'beam' && !PL.sense.length ? 1 : 0);
+  return [[true, 'one core dominates (r ' + c.toFixed(2) + ' m)'], [R.lens.r <= c * 0.6, 'one lens leads (' + (R.lens.r / c * 100).toFixed(0) + '% of the core)'],
+    [R.fins.n % 2 === 0 || R.fins.at === 'crown', 'fins paired or radial (' + R.fins.n + ')'], [R.rings.every((g) => g.r > c + 0.15), 'rings clear the body (' + R.rings.length + ')'],
+    [true, 'every joint collared'], [DroneKit.symmetric(R), (R.sym === 'radial' ? 'radial: turns onto itself in quarter turns' : R.sym === 'free' ? 'symmetry: free' : 'mirror: left matches right')], [lost === 0, 'every part in a socket (' + PL.used + ' of ' + PL.open + ' open' + (lost ? ', ' + lost + ' left off' : '') + ')'], [appN <= 16, appN + ' appendages']];
+}
+
+/* ---------------- animation ---------------- */
+const tmpQ = new THREE.Quaternion(), Yv = new THREE.Vector3(0, 1, 0), tv = new THREE.Vector3(), tv2 = new THREE.Vector3(), pole = new THREE.Vector3(0, 0, 1);
+let ptr = null, ptrT = 0, last = performance.now(), T = 0;
+function step(dt) {
+  const a = S.anim ? 1 : 0; T += dt * a; SH.uTimeL.value = T;
+  if (window.Field && window.Field.active) { window.Field.step(dt, T); return; }
+  if (!rig) return;
+  let gx, gy; if (S.track && ptr && performance.now() - ptrT < 4000) { gx = ptr.x; gy = ptr.y; } else { gx = Math.sin(T * 0.31) * 0.7 + Math.sin(T * 0.87) * 0.2; gy = Math.sin(T * 0.23 + 1) * 0.35; }
+  rig.update(dt, { t: T, anim: S.anim, gx, gy });
+  rig.root.position.y = hoverY + Math.sin(T * 1.3) * 0.07 * a; rig.root.position.x = Math.sin(T * 0.5) * 0.05 * a;
+}
+
+/* ---------------- camera ---------------- */
+let yaw = 0.62, pitch = 0.16, dist = 10; const tgt = new THREE.Vector3(0, 2, 0);
+function frame() { const cam = window.Field && window.Field.active ? window.Field.cam : camF; cam.position.set(tgt.x + Math.sin(yaw) * Math.cos(pitch) * dist, tgt.y + Math.sin(pitch) * dist, tgt.z + Math.cos(yaw) * Math.cos(pitch) * dist); cam.lookAt(tgt); }
+let drag = null;
+cv.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, yaw, pitch }; cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing'; });
+cv.addEventListener('pointermove', (e) => { const r = cv.getBoundingClientRect(); ptr = { x: ((e.clientX - r.left) / r.width) * 2 - 1, y: -(((e.clientY - r.top) / r.height) * 2 - 1) }; ptrT = performance.now();
+  if (drag) { yaw = drag.yaw - (e.clientX - drag.x) * 0.008; pitch = Math.max(-0.5, Math.min(1.2, drag.pitch + (e.clientY - drag.y) * 0.006)); } });
+cv.addEventListener('pointerup', () => { drag = null; cv.style.cursor = 'grab'; });
+cv.addEventListener('wheel', (e) => { e.preventDefault(); dist = Math.max(2.5, Math.min(40, dist * Math.exp(e.deltaY * 0.0012))); }, { passive: false });
+function resize() { const r = cv.getBoundingClientRect(); renderer.setSize(r.width, r.height, false); cam.aspect = r.width / Math.max(1, r.height); cam.updateProjectionMatrix(); if (window.Field) { window.Field.cam.aspect = cam.aspect; window.Field.cam.updateProjectionMatrix(); } }
+addEventListener('resize', resize);
+/* bloom on the lit parts only, laid over the normal render so the looks keep their colours: the scene is drawn again with everything
+   but the lamps (and the core glow) in black, blurred by UnrealBloom into its own target, then added on top */
+const BLACK = new THREE.MeshBasicMaterial({ color: 0x000000 }), bloomOn = { v: true };
+const bloomComp = new EffectComposer(renderer); bloomComp.renderToScreen = false;
+const bloomRP = new RenderPass(scene, camF), bloomPass = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.75, 0.42, 0.12);
+bloomComp.addPass(bloomRP); bloomComp.addPass(bloomPass);
+const addQ = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { t: { value: null }, k: { value: 0.7 } }, depthTest: false, depthWrite: false, transparent: true, blending: THREE.AdditiveBlending,
+  vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+  fragmentShader: 'uniform sampler2D t; uniform float k; varying vec2 vU; void main(){ gl_FragColor = vec4(texture2D(t, vU).rgb * k, 1.0); }' }));
+const addScene = new THREE.Scene(), addCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); addQ.frustumCulled = false; addScene.add(addQ);
+const LAMPS = () => GROUPS.indexOf('lamps');
+function bloomOver(cam) {
+  const w = renderer.domElement.width, h = renderer.domElement.height; if (bloomComp._w !== w || bloomComp._h !== h) { bloomComp.setSize(w / 2, h / 2); bloomComp._w = w; bloomComp._h = h; }
+  const swap = [], li = LAMPS(), bg = scene.background, cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha(); scene.background = null; grid.visible = false; renderer.setClearColor(0x000000, 1);
+  scene.traverse((o) => { if (o.isMesh && o !== addQ && !(o.userData && o.userData.g === li)) { swap.push([o, o.material]); o.material = BLACK; } });
+  bloomRP.camera = cam; bloomComp.render();
+  for (const [o, m] of swap) o.material = m; scene.background = bg; grid.visible = true; renderer.setClearColor(cc, ca);
+  addQ.material.uniforms.t.value = bloomComp.readBuffer.texture; const ac = renderer.autoClear; renderer.autoClear = false; renderer.render(addScene, addCam); renderer.autoClear = ac;
+}
+window.__bloom = bloomOn;
+function loop(now) { const dt = Math.min(0.05, (now - last) / 1000); last = now; step(dt); frame(); const F = window.Field; if (F && F.active) renderer.render(F.scene, F.cam); else { renderer.render(scene, cam); if (bloomOn.v) bloomOver(cam); } requestAnimationFrame(loop); if (F && F.active && now - lastHud > 250) { lastHud = now; fieldHud(); } }
+let lastHud = 0;
+
+/* ---------------- the 2D sheet and controls ---------------- */
+function drawSheet() { try { $('sheet').innerHTML = DroneSheet.render(recipe, KIT.parts); } catch (err) { console.error(err); $('sheet').innerHTML = DK.svg(recipe, KIT.parts, {}); } }
+let bt = 0;
+function changed(rebuildRig = true) { DK.fix(recipe); drawSheet(); syncControls(); store.set('state', S);
+  if (rebuildRig) { keep = true; clearTimeout(bt); bt = setTimeout(() => { buildRig(); keep = false; }, 60); } }
+function reroll() { recipe = DK.roll(S.seed, S.kind, KIT.pool); keep = false; drawSheet(); syncControls(); buildRig(); store.set('state', S); $('seedo').textContent = S.seed; $('kindref').textContent = DK.KINDS[recipe.kind].ref; }
+const SLOTS = [['Lens', 'lens', () => recipe.lens, 'part'], ['Plates', 'shell', () => recipe.shell, 'part'], ['Fins', 'fin', () => recipe.fins, 'part'], ['Claws', 'tip', () => recipe.arms, 'tip']];
+const SLIDERS = [
+  ['Core size', 0.6, 1.4, 0.01, () => recipe.core.r, (v) => { recipe.core.r = v; }],
+  ['Lens size', 0.15, 0.7, 0.01, () => recipe.lens.r, (v) => { recipe.lens.r = v; }],
+  ['Lens turn', -67.5, 67.5, 22.5, () => recipe.lens.az, (v) => { recipe.lens.az = v; }],
+  ['Lens tilt', -22.5, 45, 22.5, () => recipe.lens.el, (v) => { recipe.lens.el = v; }],
+  ['Plates', 0, 8, 1, () => recipe.shell.n, (v) => { recipe.shell.n = v; }],
+  ['Plate length', 0.6, 2.6, 0.01, () => recipe.shell.len, (v) => { recipe.shell.len = v; }],
+  ['Plates open', 0, 1, 0.01, () => recipe.shell.open, (v) => { recipe.shell.open = v; }],
+  ['Fins', 0, 12, 1, () => recipe.fins.n, (v) => { recipe.fins.n = v; if (v && recipe.fins.at === 'side' && v > 2) recipe.fins.at = 'back'; }],
+  ['Fin length', 0.3, 2.2, 0.01, () => recipe.fins.len, (v) => { recipe.fins.len = v; }],
+  ['Rings', 0, 3, 1, () => recipe.rings.length, (v) => { while (recipe.rings.length < v) { const i = recipe.rings.length; recipe.rings.push({ r: 1.4 + i * 0.3, tx: [90, 0, 45][i], ty: [0, 90, 45][i], w: 0.08, d: 0.13, spin: [0.6, -0.45, 0.3][i], nodes: [3, 2, 0][i] }); } recipe.rings.length = v; }],
+  ['Arms', 0, 4, 1, () => recipe.arms.n, (v) => { recipe.arms.n = v; }],
+  ['Arm length', 0.8, 2.6, 0.01, () => recipe.arms.len, (v) => { recipe.arms.len = v; }],
+];
+function buildControls() {
+  $('kinds').innerHTML = DK.KIND_IDS.map((k) => `<button data-k="${k}">${DK.KINDS[k].name}</button>`).join('');
+  $('kinds').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; S.kind = b.dataset.k; reroll(); };
+  $('prev').onclick = () => { S.seed = Math.max(1, S.seed - 1); reroll(); }; $('next').onclick = () => { S.seed++; reroll(); }; $('roll').onclick = () => { S.seed = 1 + Math.floor(Math.random() * 9999); reroll(); };
+  $('slots').innerHTML = SLOTS.map(([lab, , , ], i) => `<div class="slot">${lab}<button data-s="${i}" data-d="-1">&lt;</button><span id="slot${i}"></span><button data-s="${i}" data-d="1">&gt;</button></div>`).join('');
+  $('sheet').onclick = (e) => { const b = e.target.closest('.cyc'); if (!b) return; const [, role, get, key] = SLOTS[+b.dataset.s], o = get(), pool = KIT.pool[role], i = pool.indexOf(o[key]); o[key] = pool[(i + +b.dataset.d + pool.length) % pool.length]; if (+b.dataset.s === 1 && !o.n) o.n = 4; changed(); };
+  $('slots').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; const [, role, get, key] = SLOTS[+b.dataset.s], o = get(), pool = KIT.pool[role], i = pool.indexOf(o[key]); o[key] = pool[(i + +b.dataset.d + pool.length) % pool.length]; changed(); };
+  $('sliders').innerHTML = SLIDERS.map(([lab, a, b, st], i) => `<div class="sl"><label>${lab}</label><output id="so${i}"></output><input type="range" id="sr${i}" min="${a}" max="${b}" step="${st}"></div>`).join('');
+  $('sliders').oninput = (e) => { const i = +e.target.id.slice(2); SLIDERS[i][5](+e.target.value); changed(); };
+  $('forms').innerHTML = Object.entries(DK.FORMS).map(([k, v]) => `<button data-f="${k}">${v.name}</button>`).join('');
+  $('senses').innerHTML = Object.entries(DK.SENSES).map(([k, n]) => `<button data-s="${k}">${n}</button>`).join(''); $('moves').innerHTML = Object.entries(DK.MOVES).map(([k, n]) => `<button data-m="${k}">${n}</button>`).join('');
+  $('senses').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; recipe.role.sense = b.dataset.s; changed(); }; $('moves').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; recipe.role.move = b.dataset.m; changed(); };
+  $('syms').innerHTML = [['bilateral', 'Mirror'], ['radial', 'Radial'], ['free', 'Free']].map(([k, n]) => `<button data-y="${k}">${n}</button>`).join('');
+  $('syms').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; recipe.sym = b.dataset.y; changed(); };
+  $('forms').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; recipe.core.form = b.dataset.f; recipe.lens.iris = b.dataset.f === 'split' || b.dataset.f === 'saucer' ? 'slit' : b.dataset.f === 'dish' ? 'turbine' : 'eye'; changed(); };
+  $('arches').innerHTML = [['none', 'None'], ['yoke', 'Yoke'], ['halo', 'Halo']].map(([k, n]) => `<button data-a="${k}">${n}</button>`).join('');
+  $('arches').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; recipe.arch.kind = b.dataset.a; changed(); };
+  const VROWS = [['Glow', 'glow', GLOWS, (v) => v[2]], ['Accent', 'accent', ACCENTS, (v) => v], ['Body', 'body', BODIES, (v) => v]];
+  const drawVary = () => { const V = S.vary || {};
+    $('vary').innerHTML = VROWS.map(([lab, key, T, col]) => `<div class="vrow"><span>${lab}</span><button class="sw${!V[key] ? ' on' : ''}" data-k="${key}" data-v="" title="the look's own">·</button>${Object.entries(T).map(([n, v]) => `<button class="sw${V[key] === n ? ' on' : ''}" data-k="${key}" data-v="${n}" title="${n}" style="background:${col(v)}"></button>`).join('')}</div>`).join('') + '<button id="shuf" style="margin-top:6px;width:100%">Shuffle colours</button>'; };
+  $('vary').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; S.vary = S.vary || {};
+    if (b.id === 'shuf') { const ks = Object.keys(LOOKS), pick = (o) => { const a = Object.keys(o); return a[Math.floor(Math.random() * a.length)]; }; S.look = ks[Math.floor(Math.random() * ks.length)]; $('look').value = S.look; S.fin = {}; S.paintSet = {};
+      S.vary = { glow: Math.random() < 0.6 ? pick(GLOWS) : '', accent: Math.random() < 0.5 ? pick(ACCENTS) : '', body: Math.random() < 0.4 ? pick(BODIES) : '' }; syncMetal(); syncPaint(); }
+    else S.vary[b.dataset.k] = b.dataset.v;
+    drawVary(); applyLook(); drawSheet(); store.set('state', S); };
+  drawVary(); window.__drawVary = drawVary;
+  $('look').innerHTML = Object.entries(LOOKS).map(([k, v]) => `<option value="${k}">${v.name}</option>`).join(''); if (!LOOKS[S.look]) S.look = 'brass'; $('look').value = S.look;
+  $('look').onchange = () => { S.look = $('look').value; S.fin = {}; S.paintSet = {}; S.vary = {}; window.__drawVary && window.__drawVary(); syncMetal(); syncPaint(); applyLook(); store.set('state', S); };
+  $('surf').innerHTML = Object.entries(window.MetalSurface.SURFS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+  $('surf').onchange = () => { S.fin = Object.assign(S.fin || {}, { surf: $('surf').value }); applyLook(); store.set('state', S); };
+  $('msl').innerHTML = MSL.map(([lab, k, a, b], i) => `<div class="sl"><label>${lab}</label><output id="mo${i}"></output><input type="range" id="mr${i}" min="${a}" max="${b}" step="0.01"></div>`).join('');
+  $('msl').oninput = (e) => { const i = +e.target.id.slice(2); S.fin = Object.assign(S.fin || {}, { [MSL[i][1]]: +e.target.value }); $('mo' + i).textContent = (+e.target.value).toFixed(2); clearTimeout(mt0); mt0 = setTimeout(() => { applyLook(); store.set('state', S); }, 120); };
+  syncMetal();
+  $('psl').innerHTML = PSL.map(([lab, k, a, b, st], i) => `<div class="sl"><label>${lab}</label><output id="po${i}"></output><input type="range" id="pr${i}" min="${a}" max="${b}" step="${st}"></div>`).join('');
+  $('psl').oninput = (e) => { const i = +e.target.id.slice(2); S.paintSet = Object.assign(S.paintSet || {}, { [PSL[i][1]]: +e.target.value }); syncPaint(); applyLook(); store.set('state', S); };
+  syncPaint();
+  $('anim').checked = S.anim; $('anim').onchange = () => { S.anim = $('anim').checked; store.set('state', S); };
+  $('track').checked = S.track; $('track').onchange = () => { S.track = $('track').checked; store.set('state', S); };
+  $('copy').onclick = () => { const t = JSON.stringify(Object.assign({ format: 'drone', look: S.look }, recipe)); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => { $('copy').textContent = 'Copied'; }, () => { $('copy').textContent = 'Blocked'; }); setTimeout(() => { $('copy').textContent = 'Copy recipe'; }, 1400); };
+  $('paste').onclick = () => { const box = $('pastebox'); if (box.style.display === 'none') { box.style.display = 'block'; $('paste').textContent = 'Apply'; box.focus(); return; }
+    try { const o = JSON.parse(box.value); if (o.format !== 'drone') throw 0; if (o.look && LOOKS[o.look]) { S.look = o.look; $('look').value = S.look; } recipe = DK.normalize(o, KIT.pool); S.kind = recipe.kind; S.seed = recipe.seed; box.value = ''; box.style.display = 'none'; $('paste').textContent = 'Paste recipe'; changed(); }
+    catch { $('paste').textContent = 'Not a recipe'; setTimeout(() => { $('paste').textContent = 'Apply'; }, 1400); } };
+}
+const MSL = [['Wear', 'wear', 0, 1], ['Gloss', 'gloss', 0, 1.5], ['Relief', 'relief', 0, 3], ['Panel lights', 'lights', 0, 3], ['Grunge', 'grunge', 0, 1]], MDEF = { surf: 'panels', wear: 0.6, gloss: 0.8, relief: 1.2, lights: 1.2, grunge: 0.5 };
+let mt0 = 0;
+function syncMetal() { const set = LOOKS[S.look] || {}, f = Object.assign({}, MDEF, set.fin || {}, S.fin || {}); $('surf').value = f.surf; MSL.forEach(([, k], i) => { $('mr' + i).value = f[k]; $('mo' + i).textContent = (+f[k]).toFixed(2); }); }
+const SYMN = { bilateral: 'Mirror: left and right match; lens dead ahead.', radial: 'Radial: quarter turns about the lens axis; fours and eights, rings concentric. Saucer, Dome, Split and Faceted become round bodies.', free: 'Free: no rule.' };
+const PSL = [['Paint', 'paint', 0, 1, 0.01], ['Steps', 'paintSteps', 2, 6, 1], ['Brush', 'paintBrush', 0.3, 3, 0.01], ['Wobble', 'paintWobble', 0, 1, 0.01], ['Warmth', 'paintTemp', 0, 1, 0.01], ['Detail', 'paintDetail', 0, 1, 0.01], ['Outline', 'paintOutline', 0, 1, 0.01]];
+function syncPaint() { const set = LOOKS[S.look] || {}, f = Object.assign(L((set.g && set.g.body) || {}), S.paintSet || {}); PSL.forEach(([, k, , , st], i) => { $('pr' + i).value = f[k]; $('po' + i).textContent = st >= 1 ? String(f[k]) : (+f[k]).toFixed(2); }); }
+function syncControls() {
+  document.querySelectorAll('#kinds button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.k === recipe.kind)));
+  document.querySelectorAll('#syms button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.y === recipe.sym))); $('symnote').textContent = SYMN[recipe.sym] || '';
+  document.querySelectorAll('#forms button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.f === recipe.core.form)));
+  document.querySelectorAll('#senses button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.s === recipe.role.sense))); document.querySelectorAll('#moves button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.m === recipe.role.move)));
+  document.querySelectorAll('#arches button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.a === recipe.arch.kind)));
+  SLOTS.forEach(([, , get, key], i) => { $('slot' + i).textContent = get()[key]; });
+  SLIDERS.forEach(([, , , st, get], i) => { const v = get(); $('sr' + i).value = v; $('so' + i).textContent = st >= 1 ? String(v) : (+v).toFixed(2); });
+}
+
+/* export: the current machine as a binary glTF (.glb), its parts kept as a hierarchy (hinges, rings, limbs), each look group as a plain
+   PBR material in the look's colours (the procedural shaders do not travel). Convert to FBX in Blender or Assimp: assimp export in.glb out.fbx */
+// a zip with no compression (store): enough to carry a .glb through the viewer's file allowlist
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function zipStore(files) {
+  const parts = [], dir = []; let off = 0;
+  for (const [name, data] of files) { const nm = new TextEncoder().encode(name); let c = 0xFFFFFFFF; for (let i = 0; i < data.length; i++) c = CRC[(c ^ data[i]) & 255] ^ (c >>> 8); c = (c ^ 0xFFFFFFFF) >>> 0;
+    const lh = new DataView(new ArrayBuffer(30)); lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint32(14, c, true); lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true); lh.setUint16(26, nm.length, true);
+    const ch = new DataView(new ArrayBuffer(46)); ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint32(16, c, true); ch.setUint32(20, data.length, true); ch.setUint32(24, data.length, true); ch.setUint16(28, nm.length, true); ch.setUint32(42, off, true);
+    parts.push(lh.buffer, nm, data); dir.push(ch.buffer, nm); off += 30 + nm.length + data.length; }
+  const dsz = dir.reduce((a, b) => a + (b.byteLength || b.length), 0), end = new DataView(new ArrayBuffer(22)); end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true); end.setUint32(12, dsz, true); end.setUint32(16, off, true);
+  return new Blob([...parts, ...dir, end.buffer], { type: 'application/zip' });
+}
+window.__zipTest = async () => { const b = new Uint8Array(await zipStore([['a.txt', new TextEncoder().encode('hello')], ['b.bin', new Uint8Array([1, 2, 3])]]).arrayBuffer()); let s = ''; for (const x of b) s += String.fromCharCode(x); return btoa(s); };
+function exportGLB(download = true) {
+  return new Promise((res, rej) => { if (!rig) return rej('no rig');
+    const set = lookSet(), mt = GROUPS.map((gid, g) => { const raw = set.g[gid] || set.g.trim, M = new THREE.MeshStandardMaterial({ name: gid });
+      if (raw.metal) { M.color.set(raw.color); M.metalness = raw.metalness == null ? 0.3 : raw.metalness; M.roughness = raw.rough == null ? 0.55 : raw.rough; if (raw.glow) { M.emissive.set(raw.color); M.emissiveIntensity = raw.glow; } }
+      else { const c = raw.colors || ['#888888']; M.color.set(gid === 'lamps' ? c[2] : c[0]); M.roughness = raw.roughness == null ? 0.5 : raw.roughness; M.metalness = 0.1;
+        if (gid === 'lamps' || raw.material === 'energy') { M.emissive.set(c[2]); M.emissiveIntensity = 2; }
+        if (gid === 'panes' || raw.material === 'glass') { M.transparent = true; M.opacity = 0.45; M.color.set(c[2]); M.roughness = 0.05; } }
+      return M; });
+    const swap = []; rig.root.traverse((o) => { if (o.isMesh && o.userData && o.userData.g != null && o.userData.g >= 0) { swap.push([o, o.material]); o.material = mt[o.userData.g]; o.name = o.name || GROUPS[o.userData.g]; } });
+    const keepPos = rig.root.position.clone(); rig.root.position.set(0, rig.root.position.y, 0); rig.root.name = recipe.name + ' ' + recipe.seed;
+    new GLTFExporter().parse(rig.root, (buf) => { for (const [o, m] of swap) o.material = m; rig.root.position.copy(keepPos);
+      if (download) { const filename = (recipe.name + '-' + recipe.seed).toLowerCase().replace(/\s+/g, '-') + '.glb', blob = new Blob([buf], { type: 'model/gltf-binary' });   // through the viewer's downloads capability where there is one; a plain link when the page is opened on its own
+        (window.claude && window.claude.use ? window.claude.use('downloads') : Promise.resolve(null)).then((dl) => { if (dl) return dl.save({ filename: filename.replace(/\.glb$/, '.zip'), data: zipStore([[filename, new Uint8Array(buf)], [filename.replace(/\.glb$/, '.recipe.json'), new TextEncoder().encode(JSON.stringify(Object.assign({}, recipe, { look: S.look, vary: S.vary || {} }), null, 1))]]) }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }).catch(() => {}); }
+      res(buf); }, (e) => { for (const [o, m] of swap) o.material = m; rig.root.position.copy(keepPos); rej(e); }, { binary: true }); });
+}
+window.__exportGLB = async () => { const b = new Uint8Array(await exportGLB(false)); let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768)); return btoa(s); };
+buildControls(); resize();
+$('glb').onclick = () => { const t = $('glb'); t.textContent = 'Exporting…'; exportGLB().then(() => { t.textContent = 'Export 3D'; }, () => { t.textContent = 'Failed'; setTimeout(() => { t.textContent = 'Export 3D'; }, 1400); }); };
+const ENV = scene.environment;
+const COLS = { sonar: '#5fe3ff', beam: '#ffb547', heat: '#ff5a3c', lidar: '#7dff9a', touch: '#ffffff' };
+const LEG = [['sonar', 'Watcher', 'sonar: a ping sweeps out, what it crosses echoes'], ['beam', 'Lancer', 'beam: sweeps, locks on, hunts'], ['heat', 'Servitor', 'heat: warm bodies through the fog; mother of the swarm'], ['lidar', 'Shell swarm', 'lidar: points sprayed on what is near'], ['touch', 'Warden', 'touch: reaches out with an arm and tags']];
+function fieldHud() { const F = window.Field; $('legend').innerHTML = LEG.map(([k, who, what]) => `<div class="lg"><i style="background:${COLS[k]}"></i><span><b>${who}</b> · ${what}</span><span>${k === 'heat' ? (F.counts.heat || 0) : (F.counts[k] || 0)}</span></div>`).join('');
+  $('fstats').textContent = (F.seenNow || 0) + ' of ' + (F.total || 0) + ' creatures seen now · ' + (F.tagged || 0) + ' tagged · ' + F.drones.length + ' drones'; }
+const camSave = { forge: null, field: { yaw: 0.5, pitch: 0.62, dist: 52, t: [0, 3, 0] } };
+function setTab(t) {
+  const F = window.Field, toField = t === 'field'; if (toField === !!F.active) return;
+  const cur = { yaw, pitch, dist, t: [tgt.x, tgt.y, tgt.z] }; camSave[toField ? 'forge' : 'field'] = cur; const nx = camSave[toField ? 'field' : 'forge'];
+  if (nx) { yaw = nx.yaw; pitch = nx.pitch; dist = nx.dist; tgt.set(nx.t[0], nx.t[1], nx.t[2]); }
+  document.body.classList.toggle('field', toField); $('fieldside').style.display = toField ? 'flex' : 'none'; $('forgeside').style.display = toField ? 'none' : 'flex';
+  $('tag3').innerHTML = toField ? '<b>3</b> · Field · drones and creatures' : '<b>2</b> · Built · 3D, rigged';
+  document.querySelectorAll('#tabs button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.t === t)));
+  if (toField) { F.enter(); $('msg').style.display = 'none'; } else F.leave();
+  resize(); $('info').textContent = toField ? 'Field · drag to orbit, wheel to zoom' : (recipe ? recipe.name + ' · seed ' + recipe.seed : '');
+}
+$('tabs').onclick = (e) => { const b = e.target.closest('button'); if (b) setTab(b.dataset.t); };
+$('fping').onclick = () => window.Field.ping(); $('fswarm').onclick = () => window.Field.swarm(); $('fasm').onclick = () => window.Field.reassemble();
+$('fnew').onclick = () => window.Field.rebuild(); $('ffog').onchange = () => { window.Field.fog = $('ffog').checked; };
+$('asm').onclick = () => rig && rig.assemble(1); $('brk').onclick = () => rig && rig.assemble(-1);
+// the bloom: six variants round the current drone; pick one to carry on from it
+let bloomN = 0;
+function openBloom() {
+  const B = $('bloom'), pos = [[50, 50], [50, 17], [79, 33], [79, 67], [50, 83], [21, 67], [21, 33]]; bloomN++;
+  const vs = [{ recipe, changed: ['current'] }]; for (let i = 0; i < 6; i++) vs.push(DK.mutate(recipe, recipe.seed * 101 + bloomN * 13 + i, KIT.pool));
+  B.innerHTML = vs.map((v, i) => `<button class="cell${i ? '' : ' me'}" data-i="${i}" style="left:${pos[i][0]}%;top:${pos[i][1]}%">${DK.svg(v.recipe, KIT.parts, {})}<span>${v.changed.join(' · ')}</span></button>`).join('') + '<div class="pbtn"><button id="bloomx">Close</button><button id="bloomr">Another bloom</button></div>';
+  B.style.display = 'block';
+  B.querySelectorAll('.cell svg').forEach((s) => { try { const b = s.querySelector('.fig-g').getBBox(), z = Math.max(b.width, b.height) + 40; s.setAttribute('viewBox', `${b.x + b.width / 2 - z / 2} ${b.y + b.height / 2 - z / 2} ${z} ${z}`); } catch {} });
+  B.style.display = 'block'; B.onclick = (e) => { if (e.target.id === 'bloomx') { B.style.display = 'none'; return; } if (e.target.id === 'bloomr') { openBloom(); return; } const c = e.target.closest('.cell'); if (!c || c.classList.contains('me')) return; recipe = vs[+c.dataset.i].recipe; B.style.display = 'none'; changed(); setTimeout(() => rig && rig.assemble(1), 120); };
+}
+$('bloomb').onclick = openBloom;
+fetch('drone-parts.json').then((r) => r.json()).then((d) => { KIT = d; try { const M = JSON.parse(localStorage.getItem('forge:parts:custom') || 'null'); if (M && M.parts) { Object.assign(KIT.parts, M.parts); for (const [k, ids] of Object.entries(M.pool || {})) if (KIT.pool[k]) KIT.pool[k] = KIT.pool[k].concat(ids.filter((id) => M.parts[id] && !KIT.pool[k].includes(id))); } } catch {} /* parts made in Part Forge, this browser */ window.Field = window.DroneField.init({ renderer, env: ENV, makeRig, dropRig, DK, KIT, applyLook }); reroll(); requestAnimationFrame(loop); })
+  .catch((e) => { $('msg').textContent = 'Could not load the kit parts.'; console.error(e); });
+window.__drone = { settle: () => { if (rig) { rig.asm.t = 1.6; rig.asm.dir = 0; } }, setTab: (t) => setTab(t), S, get recipe() { return recipe; }, step, render: () => { frame(); renderer.render(scene, camF); if (bloomOn.v) bloomOver(camF); }, set: (k, sd) => { S.kind = k; S.seed = sd; reroll(); }, view: (y, p) => { yaw = y; pitch = p; } };
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hull Forge</title>
+<!-- Hull Forge: a drone hull built from carved primitives (js/hull-box.js), extruded with bevels and stacked in painter's order; one of Zac's HUD rings as the lens or the halo, his panel cards as the etch. -->
+<style>
+  :root { --bg:#0b0c0e; --cell:#121418; --line:#23262c; --ink:#e8e6e1; --ink-2:#8b8a86; --accent:#d9b56a; --mono:ui-monospace,SFMono-Regular,Menlo,monospace; }
+  * { box-sizing:border-box; } html,body { margin:0; background:var(--bg); color:var(--ink); font:13px/1.45 Georgia,serif; }
+  header { display:flex; gap:14px; align-items:center; padding:12px 18px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  h1 { font-size:20px; font-style:italic; font-weight:400; margin:0; } .sub { color:var(--ink-2); max-width:560px; }
+  h2 { font:10px var(--mono); letter-spacing:.18em; text-transform:uppercase; color:var(--ink-2); margin:0 0 7px; font-weight:400; }
+  button, select { font:10px var(--mono); letter-spacing:.1em; text-transform:uppercase; background:var(--cell); color:var(--ink); border:1px solid var(--line); padding:6px 9px; cursor:pointer; }
+  button[aria-pressed="true"] { border-color:var(--accent); color:var(--accent); } a { text-decoration:none; }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; } .row { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+  .app { display:grid; grid-template-columns:280px 1fr; min-height:calc(100vh - 60px); }
+  aside { border-right:1px solid var(--line); padding:14px 16px; display:flex; flex-direction:column; gap:14px; overflow-y:auto; max-height:calc(100vh - 60px); }
+  main { display:grid; grid-template-columns:1fr 1.25fr; } .pane { position:relative; min-height:420px; border-right:1px solid var(--line); }
+  .tag { position:absolute; left:12px; top:10px; font:10px var(--mono); letter-spacing:.16em; text-transform:uppercase; color:var(--ink-2); z-index:2; } .tag b { color:var(--accent); font-weight:400; }
+  #sheet { position:absolute; inset:34px 10px 10px; background:#a3a5a7; } #sheet svg { width:100%; height:100%; }
+  canvas { position:absolute; inset:0; width:100%; height:100%; display:block; cursor:grab; touch-action:none; }
+  .sl { display:grid; grid-template-columns:1fr auto; font:10px var(--mono); letter-spacing:.1em; text-transform:uppercase; color:var(--ink-2); margin-bottom:5px; } .sl input { grid-column:1/3; width:100%; accent-color:var(--accent); } .sl output { color:var(--ink); }
+  .note { color:var(--ink-2); font-size:12px; } .info { position:absolute; left:12px; bottom:10px; font:10px var(--mono); color:var(--ink-2); letter-spacing:.06em; }
+  ol.gram { margin:0; padding-left:18px; color:var(--ink-2); font-size:12px; } ol.gram b { color:var(--ink); font-weight:400; }
+  @media (max-width:1000px) { .app { grid-template-columns:1fr; } aside { max-height:none; border-right:0; } main { grid-template-columns:1fr; } .pane { border-right:0; border-bottom:1px solid var(--line); min-height:380px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Hull Forge</h1>
+  <div class="sub">A hull built from primitives: a core, a head, a keel and side plates, each a box carved with straight cuts, stacked and extruded. Your HUD rings frame it; your panel cards etch it.</div>
+  <div class="chips" style="margin-left:auto"><a href="index.html"><button>Drones</button></a><a href="gallery.html"><button>Generator</button></a><button aria-pressed="true">Hulls</button><a href="kits.html"><button>Kit</button></a><a href="walker.html"><button>Walkers</button></a><a href="parts.html"><button>Parts</button></a></div>
+</header>
+<div class="app">
+  <aside>
+    <div><h2>Seed</h2><div class="row"><button id="prev">&lt;</button><span id="seedo" style="min-width:40px;text-align:center">1</span><button id="next">&gt;</button><button id="roll">Reroll</button></div></div>
+    <div><h2>Colours</h2><select id="pal" style="width:100%"></select></div>
+    <div class="row"><button id="copy">Copy SVG</button><button id="spin" aria-pressed="true">Turn</button></div>
+    <div><h2>Build</h2><div id="sliders"></div></div>
+    <div><h2>How it is built</h2><ol class="gram"><li><b>Core</b>: an octagon, a chamfered box or a dodecagon</li><li><b>Head and keel</b>: boxes above and below, tapered, corners cut</li><li><b>Side plates</b>: mirrored boxes fanned down the flank, chamfered and notched</li><li><b>Band</b>: an armour bar across the core</li><li><b>HUD ring</b>: one of yours per hull, either as the lens or as the halo round the core</li><li><b>Etch</b>: your panel cards, laid out in each plate's own direction</li></ol><div class="note" style="margin-top:6px">In 3D every part is extruded with a bevel and stacked in the order it is drawn.</div></div>
+  </aside>
+  <main>
+    <div class="pane"><span class="tag"><b>1</b> · Drawn · the SVG</span><div id="sheet"></div></div>
+    <div class="pane"><span class="tag"><b>2</b> · Built · extruded parts</span><canvas id="c3"></canvas><div class="info" id="info"></div></div>
+  </main>
+</div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script src="js/hull-box.js"></script>
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { SVGLoader } from 'three/addons/loaders/SVGLoader.js';
+const $ = (id) => document.getElementById(id), HB = window.HullBox, U = 0.01;
+const store = { get(k, d) { try { const v = localStorage.getItem('forge:hullbox1:' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem('forge:hullbox1:' + k, JSON.stringify(v)); } catch {} } };
+const S = Object.assign({ seed: 7, pal: 'warframe', spin: true }, store.get('state', {}));
+let R = store.get('recipe', null); if (!R || R.format !== 'hullbox') R = HB.roll(S.seed); HB.fix(R);
+
+const cv = $('c3'), renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, preserveDrawingBuffer: true }); renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x5d6064);
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(2, 3, 4); scene.add(key);
+const cam = new THREE.PerspectiveCamera(32, 1, 0.05, 100); let yaw = 0.5, pitch = 0.2, dist = 8; const tgt = new THREE.Vector3();
+let model = null, tris = 0;
+const place = (m, x, y) => { m.position.set((x - HB.CX) * U, -(y - HB.CY) * U, 0); return m; };
+
+// Zac's HUD rings and panel cards
+async function loadAssets() {
+  try { const idx = await (await fetch('hud/index.json')).json(), L = [];
+    for (const [i, o] of idx.entries()) { const t = await (await fetch('hud/' + o.f)).text(); L.push({ id: i, g: t.slice(t.indexOf('<g'), t.lastIndexOf('</svg>')).replace(/fill="#000000"/g, 'fill="FILL"'), R: o.R, r: o.r, text: t }); }
+    HB.setHud(L); } catch (e) { console.warn('hud rings', e); }
+  try { HB.setCards(await (await fetch('cards.json')).json()); } catch (e) { console.warn('cards', e); } }
+const hudGeo = new Map(), svgL = new SVGLoader();
+function hudSolid(i, depth) { const k = i + ':' + depth.toFixed(2); if (!hudGeo.has(k)) { const h = HB.hudOf(i), gs = []; for (const path of svgL.parse(h.text).paths) for (const sh of SVGLoader.createShapes(path)) gs.push(new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: false, curveSegments: 4 })); hudGeo.set(k, gs); } return hudGeo.get(k); }
+function hudMesh(i, x, y, s, depth, z, mat) { const g = new THREE.Group(); for (const geo of hudSolid(i, depth / (s * U))) { const m = new THREE.Mesh(geo, mat); m.position.set(-500, -500, 0); g.add(m); tris += geo.index ? geo.index.count / 3 : geo.attributes.position.count / 3; }
+  const w = new THREE.Group(); w.add(g); w.scale.set(s * U, -s * U, s * U); place(w, x, y); w.position.z = z; return w; }
+
+// one part: its outline as a shape, extruded with a bevel that keeps the silhouette (offset = -size), front face at zf
+function partMesh(poly, depth, zf, mat) {
+  const sh = new THREE.Shape(poly.map((q) => new THREE.Vector2((q[0] - HB.CX) * U, -(q[1] - HB.CY) * U)));
+  const b = Math.min(0.012, depth * 0.3), geo = new THREE.ExtrudeGeometry(sh, { depth: depth - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelOffset: -b, bevelSegments: 1, curveSegments: 1 });
+  geo.translate(0, 0, zf - depth + b); tris += geo.index ? geo.index.count / 3 : geo.attributes.position.count / 3; return new THREE.Mesh(geo, mat); }
+// etch lines as thin dark strips lying on a front face at z
+function etchMesh(lines, z, mat) { const P = [], I = [], w = 0.0032;
+  for (const L of lines) for (let i = 0; i < L.length - 1; i++) { const a = L[i], b = L[i + 1], ax = (a[0] - HB.CX) * U, ay = -(a[1] - HB.CY) * U, bx = (b[0] - HB.CX) * U, by = -(b[1] - HB.CY) * U, dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy) || 1, nx = -dy / l * w, ny = dx / l * w, o = P.length / 3;
+    P.push(ax + nx, ay + ny, z, bx + nx, by + ny, z, bx - nx, by - ny, z, ax - nx, ay - ny, z); I.push(o, o + 1, o + 2, o, o + 2, o + 3); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setIndex(I); tris += I.length / 3; return new THREE.Mesh(g, mat); }
+
+function build() {
+  if (model) { scene.remove(model); model.traverse((o) => { if (o.geometry && !o.userData.keep) o.geometry.dispose(); }); }
+  const D = HB.draw(R), P = HB.PALETTES[S.pal] || HB.PALETTES.warframe, p = D.p; tris = 0; model = new THREE.Group();
+  const M = (c, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color: c, metalness: P.metal, roughness: P.rough }, o));
+  const mats = { shell: M(P.shell), hull: M(P.hull, { roughness: Math.min(1, P.rough + 0.1) }), frame: M(P.frame, { metalness: Math.max(0.5, P.metal), roughness: 0.45 }), accent: M(P.accent) };
+  const lineM = new THREE.MeshBasicMaterial({ color: 0x0b0c0f, side: THREE.DoubleSide }), glow = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: P.glow, emissiveIntensity: 2.4 }), glass = null;
+  // parts stack: each layer's front face a little proud of the one drawn before it
+  const front = new THREE.Group(), base = 0.05 * p.depth; let coreZ = base;
+  D.parts.forEach((part, i) => { const zf = base * part.depth + part.z * 0.012, dep = Math.max(0.03, zf);
+    front.add(partMesh(part.poly, dep, zf, mats[part.kind] || mats.shell)); if (part.etch && part.etch.length) front.add(etchMesh(part.etch, zf + 0.0006, lineM)); if (part.kind === 'shell' && part.z === 3) coreZ = zf; });
+  model.add(front); const back = front.clone(); back.scale.z = -1; model.add(back);
+  if (D.halo) { if (D.halo.hud != null && HB.hudOf(D.halo.hud)) model.add(hudMesh(D.halo.hud, D.halo.c[0], D.halo.c[1], D.halo.s, 0.03, -0.015, mats.frame));
+    else { const h = new THREE.Mesh(new THREE.TorusGeometry(D.halo.R * U, D.halo.w * U * 0.5, 12, 64), mats.frame); place(h, HB.CX, HB.CY); model.add(h); } }
+  // the lens: one of Zac's HUD rings, extruded, standing on the core
+  { const L = D.lens; if (L.hud != null && HB.hudOf(L.hud)) model.add(hudMesh(L.hud, L.x, L.y, L.s, 0.022, coreZ, mats.frame));
+    else { const z = coreZ, r = L.r * U, g = new THREE.Group(); place(g, L.x, L.y); g.position.z = z;   // a plain eye when the ring is the halo
+      g.add(new THREE.Mesh(new THREE.TorusGeometry(r * 1.02, r * 0.14, 14, 48), mats.frame)); const cyl = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.1, r * 1.1, 0.02, 40), mats.frame); cyl.rotation.x = Math.PI / 2; g.add(cyl);
+      const gl = new THREE.Mesh(new THREE.SphereGeometry(r * 0.9, 32, 20, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshPhysicalMaterial({ color: 0x05080e, metalness: 0.2, roughness: 0.05, clearcoat: 1 })); gl.rotation.x = Math.PI / 2; gl.scale.y = 0.4; gl.position.z = 0.008; g.add(gl);
+      const core = new THREE.Mesh(new THREE.SphereGeometry(r * 0.3, 20, 12), glow); core.position.z = r * 0.3; g.add(core); model.add(g); } }
+  for (const q of D.lights) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 8), glow); place(m, q[0], q[1]); m.position.z = base * 0.6; model.add(m); }
+  scene.add(model);
+  const b = D.box, w = (b.x1 - b.x0) * U, h = (b.y1 - b.y0) * U; tgt.set(((b.x0 + b.x1) / 2 - HB.CX) * U, -((b.y0 + b.y1) / 2 - HB.CY) * U, 0); dist = Math.max(w, h) * 2.1 + 0.6;
+  $('sheet').innerHTML = HB.svg(D, S.pal); $('info').textContent = 'seed ' + R.seed + ' · ' + D.parts.length + ' parts · ' + Math.round(tris).toLocaleString() + ' triangles · drag to turn';
+  window.__hull = { D, R, S, view: (y, p2) => { yaw = y; pitch = p2; S.spin = false; }, set: (s) => { S.seed = s; reroll(); } };
+}
+let bt = 0; function changed() { HB.fix(R); sync(); store.set('recipe', R); store.set('state', S); clearTimeout(bt); bt = setTimeout(build, 50); }
+function reroll() { R = HB.roll(S.seed); changed(); }
+function sync() { $('seedo').textContent = R.seed; HB.SLIDERS.forEach(([, , , st, k], i) => { $('sr' + i).value = R.p[k]; $('so' + i).textContent = st >= 1 ? String(R.p[k]) : (+R.p[k]).toFixed(2); }); $('spin').setAttribute('aria-pressed', String(!!S.spin)); $('pal').value = S.pal; }
+$('prev').onclick = () => { S.seed = Math.max(1, S.seed - 1); reroll(); }; $('next').onclick = () => { S.seed++; reroll(); }; $('roll').onclick = () => { S.seed = 1 + Math.floor(Math.random() * 9999); reroll(); };
+$('pal').innerHTML = Object.entries(HB.PALETTES).map(([k, v]) => `<option value="${k}">${v.name}</option>`).join(''); $('pal').onchange = () => { S.pal = $('pal').value; changed(); };
+$('sliders').innerHTML = HB.SLIDERS.map(([lab, a, b, st], i) => `<div class="sl"><label>${lab}</label><output id="so${i}"></output><input type="range" id="sr${i}" min="${a}" max="${b}" step="${st}"></div>`).join('');
+$('sliders').oninput = (e) => { const i = +e.target.id.slice(2); R.p[HB.SLIDERS[i][4]] = +e.target.value; changed(); };
+$('copy').onclick = () => { const t = HB.svg(HB.draw(R), S.pal); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => { $('copy').textContent = 'Copied'; }, () => { $('copy').textContent = 'Blocked'; }); setTimeout(() => { $('copy').textContent = 'Copy SVG'; }, 1400); };
+$('spin').onclick = () => { S.spin = !S.spin; sync(); store.set('state', S); };
+let drag = null;
+cv.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, yaw, pitch }; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointermove', (e) => { if (drag) { yaw = drag.yaw - (e.clientX - drag.x) * 0.008; pitch = Math.max(-1.2, Math.min(1.2, drag.pitch + (e.clientY - drag.y) * 0.006)); } });
+cv.addEventListener('pointerup', () => { drag = null; });
+cv.addEventListener('wheel', (e) => { e.preventDefault(); dist = Math.max(1.5, Math.min(30, dist * Math.exp(e.deltaY * 0.0012))); }, { passive: false });
+function resize() { const r = cv.getBoundingClientRect(); renderer.setSize(r.width, r.height, false); cam.aspect = r.width / Math.max(1, r.height); cam.updateProjectionMatrix(); } addEventListener('resize', resize);
+let T = 0, last = performance.now();
+function loop(now) { const dt = Math.min(0.05, (now - last) / 1000); last = now; T += dt; const yy = yaw + (S.spin && !drag ? Math.sin(T * 0.5) * 0.55 : 0);
+  if (model) model.position.y = Math.sin(T * 1.1) * 0.03;
+  cam.position.set(tgt.x + Math.sin(yy) * Math.cos(pitch) * dist, tgt.y + Math.sin(pitch) * dist, tgt.z + Math.cos(yy) * Math.cos(pitch) * dist); cam.lookAt(tgt); renderer.render(scene, cam); requestAnimationFrame(loop); }
+resize(); sync(); loadAssets().then(build); requestAnimationFrame(loop);
+</script>
+</body>
+</html>
