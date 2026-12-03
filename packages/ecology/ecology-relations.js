@@ -15,6 +15,11 @@
 //   follow  a scavenger trails a big hunter for the scraps of its meals; a leader that eats a follower loses that kind's trust.
 //   hide    an alarmed small creature makes for thick, ungrazed cover; past a couple of its lengths a hunter cannot take it there.
 //   lure    food that was given or fell from a plant draws anything that eats it from further than it could see.
+//   companion  a kind that trusts the Maw (RULES.companion.trust) walks with it; past RULES.companion.guard it drives off what
+//           hunts the Maw.
+//
+// FEEDING builds trust: a gift's worth is RULES.gift x the eater's taste for that food (ctx.taste(key, kind): love, like, meh, or hate,
+// which it refuses and holds against the giver) x how sated its kind is (each gift fills it; it empties over ~25 s).
 //
 // The flora is the third party: it gives cover (hide), drops fruit where the ground is lush (ctx.lushAt), and grazing thins both
 // (the page's ground grid).
@@ -54,6 +59,8 @@
 //   point()             a random point in the field, { x, y }
 //   seat(host, j, side) where a rider sits on a host without a chain (the Maw): { x, y, z }
 //   onLatch(host, n, dt) a host is carrying n parasites
+//   maw()               the Maw's creature, for companions
+//   taste(key, kind)    how much a kind likes a food: a multiplier (RULES.taste), negative for food it refuses
 //   emit(type, data)    for the host's log
 (function (root) {
   'use strict';
@@ -78,13 +85,18 @@
     fruit: { every: 3, tries: 3, lush: 0.72, max: 10 },
     meal: { prey: 0.12, maw: 0.3, witness: 0.06, see: 10 },
     gift: 0.25,
+    // feeding: a gift's worth is scaled by the eater's taste for that food (ctx.taste) and by how sated its kind already is
+    taste: { love: 1.6, like: 1, meh: 0.3, hate: -0.4 },
+    sated: { per: 0.3, decay: 1 / 25, floor: 0.1 },
+    // a kind that trusts the Maw this much walks with it (companion), and past `guard` drives off what hunts it
+    companion: { trust: 0.5, guard: 0.75, range: 18, dur: [25, 45], gap: 0.9, max: 8, brave: 3 },
   };
-  const KINDS = ['ride', 'latch', 'clean', 'guard', 'mob', 'feed', 'follow', 'hide', 'lure'];
+  const KINDS = ['ride', 'latch', 'clean', 'guard', 'mob', 'feed', 'follow', 'hide', 'lure', 'companion'];
 
   function create(sim, o) {
     o = o || {};
     // trust lives in a square table indexed by kind (the gates on the food web read it on every 'can it eat that?', so no strings there)
-    const R = { sim, on: true, ctx: o.ctx || {}, tags: o.tags || {}, seed: Object.assign({}, o.seed), idx: new Map(), names: [], spIdx: [], M: new Float32Array(CAP * CAP), S: new Float32Array(CAP * CAP), bonds: [], flash: [], counts: {}, ev: {}, t: 0, fruitT: 0, fruit: [], mobHits: new Map(), decayT: 0 };
+    const R = { sim, on: true, ctx: o.ctx || {}, tags: o.tags || {}, seed: Object.assign({}, o.seed), idx: new Map(), names: [], spIdx: [], M: new Float32Array(CAP * CAP), S: new Float32Array(CAP * CAP), bonds: [], flash: [], counts: {}, ev: {}, t: 0, fruitT: 0, fruit: [], mobHits: new Map(), decayT: 0, sat: new Map() };
     for (const k in R.seed) { const [a, b] = k.split('>'), i = ix(R, a) * CAP + ix(R, b); R.S[i] = R.M[i] = R.seed[k]; }
     for (const k of KINDS) R.counts[k] = 0;
     return R;
@@ -149,10 +161,12 @@
     return undefined;
   }
   function gateFears(R, f, h) { if (!R.on || !f || !h) return undefined; if (R.M[fx(R, f) * CAP + fx(R, h)] >= RULES.partner) return false; return undefined; }
+  // wrappers carry the one they wrap (_prev), so a host that wraps the hooks too can be stacked with these without either wrapping twice
+  function wrapped(fn, mark) { for (let h = fn, n = 0; h && n < 64; h = h._prev, n++) if (h[mark]) return true; return false; }
   function hook(R) {
     const H = R.sim.hooks;
-    if (!H.eats || !H.eats._rel) { const prev = H.eats; const h = (f, o) => { const g = gateEats(R, f, o); if (g === false) return false; return prev ? prev(f, o) : undefined; }; h._rel = true; H.eats = h; }
-    if (H.fears && !H.fears._rel) { const prev = H.fears; const h = (f, x) => (gateFears(R, f, x) === false ? false : prev(f, x)); h._rel = true; H.fears = h; }
+    if (!wrapped(H.eats, '_rel')) { const prev = H.eats; const h = (f, o) => { const g = gateEats(R, f, o); if (g === false) return false; return prev ? prev(f, o) : undefined; }; h._rel = true; h._prev = prev; H.eats = h; }
+    if (H.fears && !wrapped(H.fears, '_rel')) { const prev = H.fears; const h = (f, x) => (gateFears(R, f, x) === false ? false : prev(f, x)); h._rel = true; h._prev = prev; H.fears = h; }
   }
 
   // ---------------------------------------------------------------- choosing something to do
@@ -187,8 +201,11 @@
     // food that was given or fell: go for it from further than it could see
     if ((f.full || 0) <= 0 && !has(R, f, 'parasite')) { let food = null, bd = RULES.lure.range * L;
       const any = !(C(R).isHunter && C(R).isHunter(f)) || has(R, f, 'small') || has(R, f, 'scavenger');   // grazers and small fry take a morsel the food web would not call prey
-      let eats = false; for (const q of R.fruit) { if (!alive(q) || q.caught) continue; const d = Math.hypot(q.x - f.x, q.y - f.y); if (d >= bd) continue; const e = canEat(R, f, q); if ((e && d > RULES.lure.near * L) || (!e && any)) { bd = d; food = q; eats = e; } }
+      let eats = false; for (const q of R.fruit) { if (!alive(q) || q.caught) continue; const d = Math.hypot(q.x - f.x, q.y - f.y); if (d >= bd) continue; if (q._kind && C(R).taste && C(R).taste(kf, q._kind) < 0 && (q._sniffed || (q._sniffed = new Set())).has(f)) continue; const e = canEat(R, f, q); if ((e && d > RULES.lure.near * L) || (!e && any)) { bd = d; food = q; eats = e; } }
       if (food) { begin(R, 'lure', f, food, { dur: RULES.lure.dur, eats }); return; } }
+    // trusts the Maw: walk with it
+    { const mf = C(R).maw && C(R).maw(), CP = RULES.companion;
+      if (mf && !mf.dead && trust(R, kf, 'maw') >= CP.trust && riders(R, mf, 'companion').length < CP.max && Math.hypot(mf.x - f.x, mf.y - f.y) < CP.range * L) { begin(R, 'companion', f, mf, { dur: rnd(...CP.dur), slot: Math.random() * TAU }); return; } }
     // a scavenger: trail a big hunter for its scraps
     if (has(R, f, 'scavenger') && !(f.target)) { const F = RULES.follow;
       const Ld = nearest(R, f, F.range * L, (o) => { if (o.hidden || lenOf(R, o) < F.ratio * L || !(isMaw(R, o) || (C(R).isHunter && C(R).isHunter(o)))) return false; const t = trust(R, kf, keyOf(R, o)); return t >= F.trustMin && (t >= F.trusted || !canEat(R, o, f)) && riders(R, o, 'follow').length < 4; });
@@ -253,6 +270,10 @@
           if (V && alive(V) && keyOf(R, V) !== kf) nudge(R, keyOf(R, V), kf, RULES.mob.give, 'defended');
           emit(R, 'mob', { a: kf, b: kh, victim: V ? keyOf(R, V) : null }); for (const o of R.bonds.slice()) if (o.kind === 'mob' && o.b === h) end(R, o, 'won'); R.mobHits.delete(h); } }
       return; }
+    if (k === 'companion') { const mf = bd.b, LL = lenOf(R, mf); if (trust(R, keyOf(R, f), 'maw') < RULES.companion.trust * 0.8) return end(R, bd, 'cooled');
+      let hx = mf.vx || 0, hy = mf.vy || 0; const hl = Math.hypot(hx, hy); if (hl < 1) { hx = Math.cos(mf.ang || 0); hy = Math.sin(mf.ang || 0); } else { hx /= hl; hy /= hl; }
+      const a = bd.slot + Math.sin(bd.t * 0.4) * 0.5, r = LL * RULES.companion.gap + L, tx = mf.x - hx * LL * 0.3 + Math.cos(a) * r, ty = mf.y - hy * LL * 0.3 + Math.sin(a) * r, d = Math.hypot(tx - f.x, ty - f.y);
+      steer(f, tx - f.x, ty - f.y, clamp(d / (LL * 0.6), 0.1, 1.3)); f.alarm = Math.min(f.alarm || 0, 0.2); return; }
     if (k === 'follow') { const Ld = bd.b, LL = lenOf(R, Ld); let hx = Ld.vx || 0, hy = Ld.vy || 0; const hl = Math.hypot(hx, hy); if (hl < 1) { hx = Math.cos(Ld.ang || 0); hy = Math.sin(Ld.ang || 0); } else { hx /= hl; hy /= hl; }
       const tx = Ld.x - hx * LL * RULES.follow.gap, ty = Ld.y - hy * LL * RULES.follow.gap, d = Math.hypot(tx - f.x, ty - f.y);
       if (d > RULES.follow.range * L * 2.5) return end(R, bd, 'lost');
@@ -262,7 +283,8 @@
       return; }
     if (k === 'lure') { const q = bd.b, d = Math.hypot(q.x - f.x, q.y - f.y); steer(f, q.x - f.x, q.y - f.y, 1);
       if (bd.eats) { if (d < RULES.lure.near * L) { end(R, bd, 'there'); f.target = q; } return; }   // the sim's own bite takes it from here (and tells onMeal)
-      if (d < Math.max(L, lenOf(R, q)) * 0.9) { const kf = keyOf(R, f); if (q._gift && q._gift !== kf) { nudge(R, kf, q._gift, RULES.gift, 'gift'); emit(R, 'gift_taken', { a: kf, b: q._gift }); } if (C(R).kill) C(R).kill(q); f.full = Math.max(f.full || 0, 1.5); end(R, bd, 'took'); }
+      if (d < Math.max(L, lenOf(R, q)) * 0.9) { if (q._kind && C(R).taste && C(R).taste(keyOf(R, f), q._kind) < 0) { (q._sniffed || (q._sniffed = new Set())).add(f); if (q._gift) taken(R, f, q); return end(R, bd, 'refused'); }   // it sniffs a food it hates, turns away, and thinks less of whoever left it
+        if (q._gift) taken(R, f, q); if (C(R).kill) C(R).kill(q); f.full = Math.max(f.full || 0, 1.5); end(R, bd, 'took'); }
       return; }
   }
 
@@ -270,11 +292,12 @@
   function guards(R) {
     const G = RULES.guard, now = R.t;
     for (const g of R.sim.fish) {
-      if (g.dead || g.caught || !has(R, g, 'guard') || ((g._rel && g._rel.guardT) || 0) > now) continue;
-      const Lg = lenOf(R, g), kg = keyOf(R, g), rr = G.range * Lg;
+      const cb = bondOf(g), comp = cb && cb.kind === 'companion' && trust(R, keyOf(R, g), 'maw') >= RULES.companion.guard;
+      if (g.dead || g.caught || !(comp || has(R, g, 'guard')) || ((g._rel && g._rel.guardT) || 0) > now) continue;
+      const Lg = lenOf(R, g), kg = keyOf(R, g), rr = (comp ? RULES.companion.gap * 2.5 * lenOf(R, cb.b) / Lg + G.range : G.range) * Lg, ratio = comp ? RULES.companion.brave : G.ratio;
       for (const h of R.sim.fish) {
         if (h === g || h.dead || Math.abs(h.x - g.x) > rr * 1.5 || Math.abs(h.y - g.y) > rr * 1.5) continue;
-        const T = targetOf(R, h); if (!T || T === g || T.dead || lenOf(R, h) > Lg * G.ratio) continue;
+        const T = targetOf(R, h); if (!T || T === g || T.dead || lenOf(R, h) > Lg * ratio || (comp && T !== cb.b)) continue;
         if (Math.hypot(T.x - g.x, T.y - g.y) > rr || trust(R, kg, keyOf(R, T)) < G.trustMin) continue;
         st(g).guardT = now + G.cool; if (C(R).repel) C(R).repel(h, g.x, g.y, 'guard');
         nudge(R, keyOf(R, T), kg, G.give, 'guarded'); nudge(R, keyOf(R, h), kg, -0.05, 'driven off');
@@ -293,7 +316,7 @@
 
   function step(R, dt) {
     R.t += dt; if (!R.on) { if (R.bonds.length) for (const b of R.bonds.slice()) end(R, b, 'off'); return; }
-    if ((R.decayT += dt) >= 1) { decay(R, R.decayT); R.decayT = 0; }
+    if ((R.decayT += dt) >= 1) { decay(R, R.decayT); for (const [k, v] of R.sat) { const n = v - RULES.sated.decay * R.decayT; if (n <= 0) R.sat.delete(k); else R.sat.set(k, n); } R.decayT = 0; }
     for (const b of R.bonds.slice()) tickBond(R, b, dt);
     for (const f of R.sim.fish) {
       if (f.dead) continue; const s = st(f); s.cool -= dt; s.scan -= dt; s.feedCool -= dt;
@@ -310,7 +333,7 @@
   // ---------------------------------------------------------------- meals, gifts, riding by hand
   function onMeal(R, pred, prey) {
     if (!pred || !prey) return; const kp = keyOf(R, pred), kq = keyOf(R, prey), M = RULES.meal;
-    if (prey._gift && prey._gift !== kp) { nudge(R, kp, prey._gift, RULES.gift, 'gift'); emit(R, 'gift_taken', { a: kp, b: prey._gift }); }
+    if (prey._gift && prey._gift !== kp) taken(R, pred, prey);
     if (prey._food || prey._fruit || prey._gift) return; // food is not kin
     { const lb = bondOf(prey); if (lb && lb.kind === 'latch' && lb.phase === 'on' && lb.b !== pred && alive(lb.b)) { const kh = keyOf(R, lb.b); nudge(R, kh, kp, RULES.clean.give[0], 'ate its parasite'); emit(R, 'cleaned', { a: kp, b: kh }); } }   // eating a parasite off a host is cleaning it, whoever does it
     if (!kq || !kp) return;
@@ -321,11 +344,20 @@
     // a leader's meal leaves scraps for its followers
     const fol = riders(R, pred, 'follow'); if (fol.length && C(R).drop && Math.random() < RULES.follow.scrap) { const q = C(R).drop(prey.x, prey.y, { scrap: kp }); if (q) { q._gift = kp; for (const b of fol) nudge(R, keyOf(R, b.a), kp, RULES.follow.give, 'scraps'); flash(R, 'feed', pred, q, 1); } }
   }
-  function gift(R, food, key) { if (!food) return; food._gift = key; R.fruit.push(food); }
+  function gift(R, food, key, kind) { if (!food) return; food._gift = key; if (kind) food._kind = kind; R.fruit.push(food); }
+  // f's kind took a gift: trust in the giver by taste and by how sated the kind is
+  function taken(R, f, q) {
+    const kf = keyOf(R, f), g = q._gift; if (!g || g === kf) return;
+    const t = C(R).taste ? C(R).taste(kf, q._kind || 'morsel') : 1, S = RULES.sated, s = R.sat.get(kf) || 0;
+    const gain = t > 0 ? RULES.gift * t * Math.max(S.floor, 1 - s) : RULES.gift * t;
+    if (t > 0) R.sat.set(kf, s + S.per);
+    nudge(R, kf, g, gain, 'gift'); emit(R, 'gift_taken', { a: kf, b: g, kind: q._kind || 'morsel', taste: t, gain, sated: s });
+  }
+  function satedOf(R, k) { return R.sat.get(k) || 0; }
   function mount(R, f, host) { const b = begin(R, 'ride', f, host, { dur: 1e9, phase: 'on' }); emit(R, 'ride', { a: keyOf(R, f), b: keyOf(R, host) }); return b; }
   function dismount(R, f) { const b = bondOf(f); if (b && b.kind === 'ride') end(R, b, 'off'); }
   function reset(R) { for (const b of R.bonds.slice()) end(R, b, 'reset'); R.M.set(R.S); R.flash.length = 0; }
 
-  root.EcologyRelations = { RULES, KINDS, create, step, hook, onMeal, trust, nudge, gift, mount, dismount, riders, bondOf, riding, table, reset, gateEats, gateFears };
+  root.EcologyRelations = { RULES, KINDS, satedOf, wrapped, create, step, hook, onMeal, trust, nudge, gift, mount, dismount, riders, bondOf, riding, table, reset, gateEats, gateFears };
   if (typeof module !== 'undefined') module.exports = root.EcologyRelations;
 })(typeof window !== 'undefined' ? window : globalThis);
