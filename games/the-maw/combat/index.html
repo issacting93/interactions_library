@@ -46,6 +46,13 @@ button:focus-visible { outline: 1px solid var(--acc); outline-offset: 2px; }
 .seg button[aria-pressed="true"] { background: var(--acc); color: #161618; }
 #lunge { position: fixed; right: var(--gutr); width: 84px; height: 84px; border-radius: 50%; border-color: var(--l4); background: rgba(29,29,32,.6); padding: 0; letter-spacing: .16em; }
 #lunge.down { border-color: var(--acc); color: var(--acc); }
+.act { position: fixed; right: calc(var(--gutr) + 96px); width: 58px; height: 58px; border-radius: 50%; border-color: var(--l4); background: rgba(29,29,32,.6); padding: 0; font-size: 10px; letter-spacing: .1em; }
+#offer { right: calc(var(--gutr) + 162px); } #food { right: calc(var(--gutr) + 228px); color: #4fc58e; border-color: #4fc58e; }
+.act[hidden] { display: none; }
+.spec { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.spec select { min-height: 40px; background: rgba(29,29,32,.6); color: var(--ink); border: 1px solid var(--l2); font: inherit; font-size: 11px; letter-spacing: .06em; padding: 0 8px; border-radius: 0; }
+.tb { font-family: var(--disp, monospace); color: #4fc58e; white-space: nowrap; }
+.chips[hidden] { display: none; }
 #bare { position: fixed; left: var(--gut); min-height: 44px; padding: 0 12px; background: rgba(29,29,32,.6); color: var(--ink2); border-color: var(--l2); }
 body.bare .rack, body.bare .plate { display: none; }
 #stick { position: fixed; width: 96px; height: 96px; margin: -48px 0 0 -48px; border: 1px solid var(--l3); border-radius: 50%; pointer-events: none; }
@@ -70,15 +77,20 @@ body.bare .rack, body.bare .plate { display: none; }
 <div id="stick" hidden><i></i></div>
 <button id="bare" type="button" aria-pressed="false">Hide</button>
 <button id="lunge" type="button" aria-label="Lunge: hold to coil, let go to strike">Lunge</button>
+<button id="ride" class="act" type="button" hidden aria-label="Ride: climb on the nearest creature big enough to carry the Maw (T); move to get off">Ride</button>
+<button id="offer" class="act" type="button" hidden aria-label="Offer the food shown on the Food button (G)">Offer</button>
+<button id="food" class="act" type="button" hidden aria-label="Food to offer: tap to change (F)">Fruit</button>
 <div class="rack">
   <div class="chips" id="chips"></div>
+  <div class="chips" id="specs" hidden></div>
   <div class="chips" id="moves"><span class="micro" style="align-self:center;padding-right:4px">Chase</span><button type="button" data-v="own">Rush</button><button type="button" data-v="predict">Predict</button><button type="button" data-v="zigzag">Zigzag</button><button type="button" data-v="burst">Burst</button><button type="button" data-v="orbit">Keep distance</button><button type="button" data-v="cutoff">Cut off</button></div>
   <div class="row">
+    <span class="grp"><span class="micro">Mode</span><span class="seg" id="mode"><button type="button" data-v="fight">Fights</button><button type="button" data-v="bonds">Bonds</button></span></span>
     <span class="grp"><span class="micro">Maw</span><span class="seg" id="drive"><button type="button" data-v="auto">Auto</button><button type="button" data-v="hand">Mine</button></span></span>
     <span class="grp"><span class="micro">Pace</span><span class="seg" id="pace"><button type="button" data-v="0.47">Maw</button><button type="button" data-v="0.7">Fast</button><button type="button" data-v="1">Clip</button></span></span>
     <span class="grp"><span class="micro">View</span><span class="seg" id="view"><button type="button" data-v="near">Near</button><button type="button" data-v="far">Far</button></span></span>
-    <span class="grp"><span class="micro">Mix</span><span class="seg" id="mix"><button type="button" data-v="off">One</button><button type="button" data-v="on">Stack</button></span></span>
-    <span class="grp"><span class="micro">Size</span><span class="seg" id="size"><button type="button" data-v="1">1×</button><button type="button" data-v="1.5">1.5×</button><button type="button" data-v="2.5">2.5×</button></span></span>
+    <span class="grp" id="mixg"><span class="micro">Mix</span><span class="seg" id="mix"><button type="button" data-v="off">One</button><button type="button" data-v="on">Stack</button></span></span>
+    <span class="grp" id="sizeg"><span class="micro">Size</span><span class="seg" id="size"><button type="button" data-v="1">1×</button><button type="button" data-v="1.5">1.5×</button><button type="button" data-v="2.5">2.5×</button></span></span>
   </div>
 </div>
 <script src="../../../packages/core/eco-core.js"></script>
@@ -145,7 +157,7 @@ try { R = EcologyRender.create(canvas, ES, { maxFish: 64 }); } catch (e) { $('ms
 // render scale: the device's pixel ratio (at most 2), times RES. RES steps down on its own when frames run long (a phone at 3x pays for every
 // pixel of a glass or vein shader) and back up when there is room; #res=0.75 pins it
 const RES_PIN = +new URLSearchParams(location.hash.slice(1)).get('res') || 0; let RES = RES_PIN || 1, rackH = 0;
-function resize() { dpr = Math.min(2, devicePixelRatio || 1) * RES; if (R) EcologyRender.resize(R, innerWidth * dpr, innerHeight * dpr); rackH = $('rack').offsetHeight; const b = (rackH + 14) + 'px'; $('lunge').style.bottom = b; $('bare').style.bottom = b; }
+function resize() { dpr = Math.min(2, devicePixelRatio || 1) * RES; if (R) EcologyRender.resize(R, innerWidth * dpr, innerHeight * dpr); rackH = $('rack').offsetHeight; const b = (rackH + 14) + 'px'; $('lunge').style.bottom = b; for (const id of ['ride', 'offer', 'food']) $(id).style.bottom = (rackH + 27) + 'px'; $('bare').style.bottom = b; }
 const perf = { t: 0, n: 0, slow: 0, fast: 0 };
 function pace(dt) { if (RES_PIN || dt <= 0 || dt > 0.25) return; perf.t += dt; perf.n++; if (perf.t < 2) return; const avg = perf.t / perf.n; perf.t = perf.n = 0;
   if (avg > 0.024) { perf.fast = 0; if (++perf.slow >= 1 && RES > 0.5 && Math.min(2, devicePixelRatio || 1) * RES > 1) { RES = Math.max(0.5, +(RES - 0.25).toFixed(2)); resize(); } }
@@ -157,7 +169,7 @@ const EYE_LOOK = R ? EcologyRender.lookOf({ material: 'plain', pattern: 'none', 
 if (R) SPECIES.forEach((sp, i) => { const L = LOOKS[sp.key]; EcologyRender.setLook(R, i, L && L.material !== 'own' ? L : null); });
 // ---- marks on the floor: tells in amber, what hurts in red, the rest in ink ----
 const INKC = [0.55, 0.54, 0.5], AMB = [0.91, 0.69, 0.29], RED = [1, 0.3, 0.37];
-const marks = { ink: [], amb: [], red: [], ambf: [], redf: [] };   // ambf, redf: the same colours drawn faint, to fill an area with hatching
+const marks = { ink: [], amb: [], red: [], ambf: [], redf: [], tie: [] };   // tie: bonds (green); 'egg#rrggbb': an egg's own colours   // ambf, redf: the same colours drawn faint, to fill an area with hatching
 function floorZ(x, y) { const W = walkers && walkers.W; return FLOOR * TD() - (W ? W.H((x - walkers.tw / 2) * walkers.ks, (y - walkers.th / 2) * walkers.ks) / walkers.ks : 0) - 2; }
 let LIFT = 0;   // marks drawn this far above the floor (tank units)
 function seg(c, x0, y0, x1, y1) { marks[c].push(x0, y0, floorZ(x0, y0) - LIFT, 1, x1, y1, floorZ(x1, y1) - LIFT, 1); }
@@ -168,7 +180,8 @@ function lane(c, x, y, ang, len, half) { const cx = Math.cos(ang), sy = Math.sin
 function pack(out, lists, colors) { let n = 0; for (const l of lists) n += l.length; if (!out.data || out.data.length < n) out.data = new Float32Array(Math.ceil(n * 1.5) + 64);
   let o = 0; out.batches.length = 0; lists.forEach((l, i) => { if (!l.length) return; out.data.set(l, o); out.batches.push({ start: o / 4, count: l.length / 4, color: colors[i] }); o += l.length; l.length = 0; }); out.verts = o / 4; return out; }
 const markOut = { data: null, verts: 0, batches: [] }, fillBuf = { data: null, verts: 0, batches: [] };
-function marksOut() { return pack(markOut, [marks.ink, marks.amb, marks.red], [INKC, AMB, RED]); }
+const TIE = [0.3, 0.8, 0.56];
+function marksOut() { const L = [marks.ink, marks.amb, marks.red, marks.tie], C = [INKC, AMB, RED, TIE]; for (const k in EGGCOL) { L.push(marks[k]); C.push(EGGCOL[k]); } return pack(markOut, L, C); }
 let lastMarks = null, lastFill = null;
 function fillOut() { return pack(fillBuf, [marks.ambf, marks.redf], [AMB, RED]); }
 // what never moves (the tower, the arena's edge) is built once, and again only when the Size changes
@@ -211,12 +224,14 @@ function mawInput(dt) {
   let move = pad.move; const C = sim.bounds.w / 2;
   if (!move && pad.keys.size) { const x = (pad.keys.has('d') || pad.keys.has('arrowright') ? 1 : 0) - (pad.keys.has('a') || pad.keys.has('arrowleft') ? 1 : 0), y = (pad.keys.has('s') || pad.keys.has('arrowdown') ? 1 : 0) - (pad.keys.has('w') || pad.keys.has('arrowup') ? 1 : 0); if (x || y) move = [x, y]; }
   if (UI.drive === 'auto' && !move) {   // the reference clip's player: round a figure of eight, at its own walking pace
-    const A = 105 * u0, tx = C + A * Math.sin(pad.autoT), ty = C + A * 0.55 * Math.sin(pad.autoT * 2), d = Math.hypot(tx - P.x, ty - P.y);
+    const A = 105 * u0, keep = BS.on && B_().keep && BS.crew.find((c) => B_().keep.includes(c.role) && c.f && !c.f.dead && !c.born);   // Last of Its Kind: Auto keeps by the last one
+    let tx = C + A * Math.sin(pad.autoT), ty = C + A * 0.55 * Math.sin(pad.autoT * 2); if (keep) { tx = keep.f.x + Math.cos(pad.autoT) * P.len * 0.8; ty = keep.f.y + Math.sin(pad.autoT) * P.len * 0.8; } const d = Math.hypot(tx - P.x, ty - P.y);
     if (d < 34 * u0) pad.autoT += dt * 1.6; move = d > 1 ? [tx - P.x, ty - P.y] : null; }
   if (autoStill && UI.drive === 'auto' && !pad.move && !pad.keys.size) move = null;
   if (move) { const R0 = ARENA(); const ox = P.x - C, oy = P.y - C, d = Math.hypot(ox, oy); if (d > R0 && ox * move[0] + oy * move[1] > 0) move = [-ox, -oy]; }   // the arena's edge turns it back
   // the lunge is aimed at the nearest thing a pattern has put in the tank
-  let aim = null, best = 1e9; for (const q of field) { if (q.f.dead || q.f.hidden) continue; const d = Math.hypot(q.f.x - P.x, q.f.y - P.y) * (q.add ? 0.25 : 1); if (d < best)   /* food first */ { best = d; aim = [q.f.x - P.x, q.f.y - P.y]; } }
+  let aim = null, best = 1e9; if (BS.on) for (const c of BS.crew) { const f = c.f; if (!f || f.dead || f.hidden) continue; const d = Math.hypot(f.x - P.x, f.y - P.y); if (d < best) { best = d; aim = [f.x - P.x, f.y - P.y]; } }
+  for (const q of field) { if (q.f.dead || q.f.hidden) continue; const d = Math.hypot(q.f.x - P.x, q.f.y - P.y) * (q.add ? 0.25 : 1); if (d < best)   /* food first */ { best = d; aim = [q.f.x - P.x, q.f.y - P.y]; } }
   EcologyMaw.input(maw, { move: move || null, aim: aim || move || null, hold: pad.hold });
 }
 // Size: a creature k times as long reaches, winds up and turns as the square root of k (G): big is slow and wide, not just more
@@ -585,10 +600,228 @@ function plate() { if (!UI.sel.length) return; const ps = UI.sel.map((i) => PATT
   $('rule').innerHTML = (ps.length > 1 ? '<b>' + p.name + '</b> ' : '') + p.rule(T); $('counter').innerHTML = '<b>Counter</b> ' + p.counter; }
 // a chip: on its own it picks one pattern; with Stack on it adds or drops one (up to three at once)
 function pick(i) { if (UI.mix !== 'on') return start([i]); const at = UI.sel.indexOf(i), sel = UI.sel.slice(); if (at >= 0) { if (sel.length > 1) sel.splice(at, 1); } else { if (sel.length >= 3) sel.shift(); sel.push(i); } start(sel); }
-PATTERNS.forEach((p, i) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.i = i; b.innerHTML = `<i>${String(i + 1).padStart(2, '0')}</i>${p.name}`; b.onclick = () => { if (ready) pick(i); }; $('chips').appendChild(b); });
 function segUI(id, key, parse, after) { const el = $(id), sync = () => { for (const b of el.querySelectorAll('button')) b.setAttribute('aria-pressed', String(parse(b.dataset.v) === UI[key])); }; el.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; UI[key] = parse(b.dataset.v); sync(); if (after) after(); }; sync(); return sync; }
 const driveSync = segUI('drive', 'drive', String); segUI('moves', 'move', String); segUI('pace', 'pace', Number, () => plate());
 segUI('size', 'size', Number, () => { if (ready) start(UI.sel); }); segUI('mix', 'mix', String, () => { if (ready && UI.mix !== 'on' && UI.sel.length > 1) start([UI.sel[UI.sel.length - 1]]); }); segUI('view', 'view', String);
+// ---- Bonds: the same arena, for how creatures get along (packages/ecology/ecology-relations.js). Pick a relation (the chips), pick the
+// specimens for each part in it (the Specimens row), and the scene is staged with them in the emptied tank. The tank's own sim drives
+// them; the relations steer them; trust per pair of kinds decides who is a partner. Feeding is how the Maw builds trust: each kind has a
+// taste for the three foods (found by trying), and gets full ----
+const FOODS = ['morsel', 'fruit', 'meat'], FOODNAME = { morsel: 'Morsel', fruit: 'Fruit', meat: 'Meat' };
+// each part: [role, label, default species, how many, length in reference px]
+const BONDS = [
+  { id: 'tame', name: 'Feed and Tame', slots: [['pet', 'Pet', 'koi', 4, 20], ['pet2', 'Second pet', 'hunter', 1, 45], ['threat', 'Threat', 'eel', 1, 70]], tags: { pet: ['small'] }, eats: { threat: ['pet'] }, stalk: true, plants: true,
+    rule: () => 'Offer food (G) and see who takes it. Each kind <b>loves</b>, likes, ignores or <b>hates</b> each food (F to change it), and a full kind gains less. Trust <b>0.25</b>: it stops fleeing you. <b>0.5</b>: it walks with you. <b>0.75</b>: it drives off the Threat when it comes for you.' },
+  { id: 'ride', name: 'Ride', slots: [['small', 'Rider', 'koi', 5, 16], ['host', 'Host', 'manta', 1, 150], ['threat', 'Threat', 'hunter', 1, 55]], tags: { small: ['small'] }, eats: { threat: ['small'] },
+    rule: () => 'When the Threat comes, the riders climb on the Host. A hunter smaller than the Host will not take them there. The Host trusts riders more the longer they ride. Ride (T) puts the Maw on the Host too.' },
+  { id: 'clean', name: 'Latch and Clean', slots: [['parasite', 'Parasite', 'leech', 4, 14], ['host', 'Host', 'eel', 1, 110], ['cleaner', 'Cleaner', 'koi', 4, 16]], tags: { parasite: ['parasite'], cleaner: ['cleaner'] }, eats: {},
+    rule: () => 'Parasites latch on the Host, and its trust in them falls while they feed. Cleaners come and eat them off it, and the Host comes to trust the cleaners. At <b>0.5</b> it would never eat them.' },
+  { id: 'guard', name: 'Guard', slots: [['small', 'Sheltered', 'wisp', 4, 16], ['guard', 'Guard', 'dragon', 1, 120], ['threat', 'Threat', 'hunter', 1, 55]], tags: { small: ['small'], guard: ['guard'] }, eats: { threat: ['small'] }, seed: [['guard', 'small', 0.5]],
+    rule: () => 'The Guard trusts the small ones (0.5). When the Threat goes for one inside the Guard\'s reach, the Guard drives it off, and the small ones come to trust the Guard.' },
+  { id: 'mob', name: 'Mob', slots: [['mobber', 'Mob', 'swift', 6, 18], ['threat', 'Threat', 'hunter', 1, 55]], tags: { mobber: ['mobber', 'small'] }, eats: { threat: ['mobber'] },
+    rule: () => 'When the Threat chases one of them, or has just eaten one, three or more gang up: they circle and dart in. Three hits and it gives up the chase. It may still catch one.' },
+  { id: 'feed', name: 'Feed a Partner', slots: [['giver', 'Giver', 'hunter', 1, 55], ['partner', 'Partner', 'koi', 3, 18]], tags: { partner: ['small'] }, eats: { giver: ['food'] }, seed: [['giver', 'partner', 0.6]], food: 'giver',
+    rule: () => 'Food falls near the Giver. Once fed, it leaves food by a partner it trusts (0.6 here), and the partner comes to trust it back.' },
+  { id: 'follow', name: 'Follow for Scraps', slots: [['scav', 'Scavenger', 'comb-drifter', 3, 18], ['leader', 'Leader', 'eel', 1, 90], ['prey', 'Prey', 'koi', 6, 16]], tags: { scav: ['scavenger'] }, eats: { leader: ['prey'] },
+    rule: () => 'Scavengers trail the Leader. Half its meals leave scraps, and each scrap raises their trust. A leader that eats a follower loses its kind\'s trust (−0.5).' },
+  { id: 'hide', name: 'Hide in Cover', slots: [['small', 'Hider', 'koi', 6, 16], ['threat', 'Threat', 'hunter', 1, 55]], tags: { small: ['small'] }, eats: { threat: ['small'] }, plants: true,
+    rule: () => 'Alarmed, the small ones make for the thickest cover near them. A hunter more than two of their lengths away cannot take them there. It has to go in after them.' },
+  { id: 'lure', name: 'Lure with Fruit', slots: [['grazer', 'Grazer', 'koi', 5, 18], ['grazer2', 'Second grazer', 'wisp', 3, 16]], tags: { grazer: ['small'], grazer2: ['small'] }, eats: {}, plants: true, fruit: true,
+    rule: () => 'Fruit falls from the plants now and then and draws grazers from far off. The Maw\'s food does too: what they take, and how much they like it, decides their trust.' },
+  { id: 'last', name: 'Last of Its Kind', slots: [['last', 'Last one', 'jelly', 1, 36], ['threat', 'Threat', 'hunter', 2, 55]], tags: { last: ['small'] }, eats: { threat: ['last'] }, seed: [['last', 'maw', -0.3]], plants: true, fruit: true, stalk: true, keep: ['last'], goal: 6,
+    rule: () => 'The only one left, and wary of you (−0.3). Find what it loves and feed it. Once it trusts you (0.25), stand close and hunters give it up. Past <b>0.6</b> it lays eggs. Take an egg for your stock, or leave it to hatch. Hunters eat the ones they find. Raise its kind to <b>six</b>. If the last one dies, it is gone.' },
+];
+const BS = { on: false, i: 0, R: null, crew: [], food: [], kind: 'fruit', cd: 0, autoT: 3, picks: BONDS.map((b) => b.slots.map((s) => s[2])), seen: {}, sayT: 0, said: '', mawFood: 0 };
+// ---- taste: from the food web, with one favourite per kind (seeded by its name) so it has to be found ----
+const TASTE = {};
+function taste(key, kind) {
+  if (key === 'maw') return 1; let T = TASTE[key];
+  if (!T) { const rt = SPECIES.find((s) => s.key === key) || {}, sp = sim.speciesRT[SPECIES.indexOf(rt)] || {}, hunts = !!(sp.preySet && sp.preySet.size), grazes = !!(sp.beh && sp.beh.graze);
+    const big = (rt.size || 0) > 60 || /hunter|eel|dragon|lance|rogue|pincer|vampire|serpent/.test(key);   // grazers and small fry come first: the koi eats worms but is no meat-eater
+    T = grazes ? { fruit: 'love', morsel: 'like', meat: 'hate' } : hunts && big ? { meat: 'love', morsel: 'like', fruit: 'hate' } : hunts ? { morsel: 'love', meat: 'like', fruit: 'meh' } : { morsel: 'like', fruit: 'meh', meat: 'meh' };
+    let h = 0; for (const c of key) h = (h * 31 + c.charCodeAt(0)) >>> 0; const ok = FOODS.filter((k) => T[k] !== 'hate' && T[k] !== 'love'); if (ok.length && !Object.values(T).includes('love')) T[ok[h % ok.length]] = 'love'; else if (ok.length && h % 3 === 0) T[ok[h % ok.length]] = 'meh';
+    TASTE[key] = T; }
+  return EcologyRelations.RULES.taste[T[kind]] != null ? EcologyRelations.RULES.taste[T[kind]] : 1;
+}
+const roleOf = (f) => f && f._role, B_ = () => BONDS[BS.i], eatsOf = (f) => (f && f._role && B_().eats[f._role]) || [];
+const isMawF = (f) => !!(f && maw && (f === maw.guest || f.maw));
+const keyOfF = (f) => (!f ? null : isMawF(f) ? 'maw' : (SPECIES[f.sp] || {}).key);
+const nameK = (k) => (k === 'maw' ? 'the Maw' : (SPECIES.find((s) => s.key === k) || {}).name || k);
+// who eats whom in a staged scene: only what the relation says (so it reads); the Maw's lunge is its own
+function bondEats(f, o) {
+  if (!BS.on || !f || !o) return undefined;
+  if (isMawF(o)) return f._role ? false : undefined;
+  if (isMawF(f)) return undefined;
+  if (o._food) return f._role ? eatsOf(f).includes('food') : undefined;
+  if (f._role && o._role) return eatsOf(f).includes(o._role);
+  return undefined;
+}
+function bondHooks() {
+  const H = sim.hooks; if (!EcologyRelations.wrapped(H.eats, '_bond')) { const prev = H.eats; const h = (f, o) => { const v = bondEats(f, o); return v !== undefined ? v : prev ? prev(f, o) : undefined; }; h._bond = true; h._prev = prev; H.eats = h; }
+  if (H.fears && !EcologyRelations.wrapped(H.fears, '_bond')) { const prev = H.fears; const h = (f, x) => { if (BS.on && f._role) { if (isMawF(x)) return BS.R && EcologyRelations.trust(BS.R, keyOfF(f), 'maw') >= 0.25 ? false : prev(f, x); if (x._role) return eatsOf(x).includes(f._role); } return prev(f, x); }; h._bond = true; h._prev = prev; H.fears = h; }
+  if (!EcologyRelations.wrapped(H.onMeal, '_bond')) { const prev = H.onMeal; const h = (p, q) => { if (prev) prev(p, q); if (BS.on && BS.R) EcologyRelations.onMeal(BS.R, p, q); }; h._bond = true; h._prev = prev; H.onMeal = h; }
+}
+// ---- food in the arena: a worm held still, marked by its kind ----
+function dropFood(x, y, kind) { if (BS.food.length >= 14) return null; const f = EcologySim.spawnAt(sim, 'worm', x, y, ZB()); if (!f) return null;
+  f.noRespawn = true; f.fade = 1; f.darkRoll = 1; f.scale = 9 * u0 / EcologySim.bodyLen(sim, f); f._food = true; f._kind = kind || 'morsel'; f.beh = Object.assign({}, sim.speciesRT[f.sp].beh, { flee: 'none' }); BS.food.push({ f, t: 25 }); return f; }
+const plantsNear = (x, y) => { let best = 1e9; if (flora) for (const p of flora.plants) { const d = Math.hypot(p.x - x, p.y - y); if (d < best) best = d; } return best; };
+function shelterAt(x, y) { return clamp(1 - plantsNear(x, y) / (34 * u0), 0, 1); }
+function bondPoint() { if (!flora || !flora.plants.length) return null; const p = flora.plants[Math.floor(Math.random() * flora.plants.length)], a = Math.random() * TAU; return { x: p.x + Math.cos(a) * 14 * u0, y: p.y + Math.sin(a) * 14 * u0 }; }
+// ---- staging a relation ----
+function stopBonds() { for (const c of BS.crew) if (!c.f.dead) { c.f.noRespawn = true; EcologySim.kill(sim, c.f); } for (const q of BS.food) if (!q.f.dead) EcologySim.kill(sim, q.f); BS.crew = []; BS.food = []; if (maw && maw.on) maw.on.ride = null; }
+function spawnCrew(c) { const f = EcologySim.spawnAt(sim, c.key, c.hx, c.hy, ZB()); if (!f) return null; f.noRespawn = true; f.fade = 1; f.darkRoll = 1; f.scale = c.size * u0 / EcologySim.bodyLen(sim, f); f._role = c.role; c.f = f; c.dead = 0; return f; }
+function startBond(i) {
+  BS.i = i; BS.on = true; for (const q of field.slice()) leave(q); field.length = 0; act = []; B = null; extra = null; if (flora) EcologyFlora.clear(flora); coolLook(); stopBonds();
+  const b = BONDS[i], picks = BS.picks[i], C = sim.bounds.w / 2, tags = {}, seed = {};
+  b.slots.forEach(([role, , , n, size], s) => { const key = picks[s]; tags[key] = (tags[key] || []).concat((b.tags[role]) || []);
+    for (let k = 0; k < n; k++) { const far = /threat|host|guard|leader|giver/.test(role), a = (s * 2.1 + k * TAU / n) + Math.random() * 0.4, r = ARENA() * (far ? 0.75 : 0.3 + 0.25 * Math.random()), c = { role, key, size, hx: C + Math.cos(a) * r, hy: C + Math.sin(a) * r }; if (spawnCrew(c)) BS.crew.push(c); } });
+  for (const [ra, rb, v] of b.seed || []) { const kk = (r) => (r === 'maw' ? 'maw' : picks[b.slots.findIndex((s) => s[0] === r)]), ka = kk(ra), kb = kk(rb); if (ka && kb && ka !== kb) seed[ka + '>' + kb] = v; }
+  if (b.plants && flora) { for (let g = 0; g < 4; g++) { const a = g / 4 * TAU + 0.5, r = ARENA() * 0.62, gx = C + Math.cos(a) * r, gy = C + Math.sin(a) * r; for (let k = 0; k < 7; k++) { const aa = Math.random() * TAU, rr = Math.random() * 30 * u0; plantAt(['fern', 'horsetail', 'grass', 'shrub'][k % 4], k + g, gx + Math.cos(aa) * rr, gy + Math.sin(aa) * rr); } } }
+  BS.R = EcologyRelations.create(sim, { tags, seed, ctx: {
+    key: keyOfF, len: (f) => (isMawF(f) ? P.len : EcologySim.bodyLen(sim, f)), isMaw: isMawF, maw: () => maw && maw.guest,
+    free: (f) => !f.dead && !f.caught && !f.hidden && !f._food && !!f._role,
+    targetOf: (h) => h.target, canEat: (f, o) => bondEats(f, o) === true, isHunter: (f) => eatsOf(f).some((r) => r !== 'food'),
+    repel: (h, x, y) => { const T = h.target; h.target = null; if (T) { h.ignore = T; h.ignoreT = 5; } h.full = Math.max(h.full || 0, 2.5); h.stalkT = 6; const dx = h.x - x, dy = h.y - y, d = Math.hypot(dx, dy) || 1; h.vx += dx / d * 120 * u0; h.vy += dy / d * 120 * u0; },
+    kill: (f) => { f.noRespawn = true; EcologySim.kill(sim, f); },
+    drop: (x, y, tag) => dropFood(x, y, tag && tag.fruit ? 'fruit' : tag && tag.scrap ? 'meat' : 'morsel'),
+    shelterAt: b.plants ? shelterAt : null, lushAt: b.fruit ? (x, y) => (shelterAt(x, y) > 0.2 ? 0.9 : 0) : null, point: b.fruit ? bondPoint : null,
+    seat: (H, j, side) => ({ x: P.x - P.hx * P.len * (j - 0.1) - P.hy * side * P.len * 0.12, y: P.y - P.hy * P.len * (j - 0.1) + P.hx * side * P.len * 0.12, z: null }),
+    taste, emit: bondEmit } });
+  if (!b.fruit) EcologyRelations.RULES.fruit.every = 3;
+  BS.autoT = 2; BS.said = ''; BS.eggList = []; BS.eggs = 0; BS.gone = false; BS.won = false; if (b.keep) for (const c of BS.crew) if (c.role === 'threat' && c.f) c.f.full = 25;   /* a grace period: the hunters have just fed */ bondChips(); bondSpecs(); bondPlate(); syncMode();
+}
+function bondEmit(type, d) { const n = (k) => `<b${k === 'maw' ? ' class="v"' : ''}>${nameK(k)}</b>`;
+  if (type === 'gift_taken' && d.b === 'maw') { (BS.seen[d.a] || (BS.seen[d.a] = {}))[d.kind] = true; bondPlate(); }
+  const s = { ally: () => `${nameK(d.a)} now trusts ${nameK(d.b)}`, rival: () => `${nameK(d.a)} now fears ${nameK(d.b)}`, estranged: () => `${nameK(d.a)} no longer trusts ${nameK(d.b)}`,
+    gift_taken: () => (d.taste < 0 ? `${nameK(d.a)} turned its nose up at the ${d.kind}` : `${nameK(d.a)} took the ${d.kind}${d.taste > 1 ? ', and loved it' : d.taste < 0.5 ? ', without much interest' : ''}${d.sated > 0.6 ? ' (it is getting full)' : ''}`),
+    mob: () => `${nameK(d.a)} drove ${nameK(d.b)} off`, mob_start: () => `${nameK(d.a)} ×${d.n} mob ${nameK(d.b)}`, guard: () => `${nameK(d.a)} drives ${nameK(d.b)} off ${d.victim === 'maw' ? 'you' : nameK(d.victim)}`, cleaned: () => `${nameK(d.a)} cleaned ${nameK(d.b)}`,
+    ride: () => `${nameK(d.a)} rides ${nameK(d.b)}`, latch: () => `${nameK(d.a)} latched on ${nameK(d.b)}`, hide: () => `${nameK(d.a)} hides`, feed: () => `${nameK(d.a)} left food for ${nameK(d.b)}`, betray: () => `${nameK(d.a)} ate its follower`, fruit: () => 'Fruit fell' }[type];
+  if (s) { BS.said = s(); BS.sayT = 3; } }
+// the Maw's food: in front of its mouth, the kind on the Food button
+function mawOffer() { if (!BS.on || !maw || !maw.guest || BS.cd > 0) return false; BS.cd = 1.6; const x = P.x + P.hx * P.len * 0.7, y = P.y + P.hy * P.len * 0.7, f = dropFood(x, y, BS.kind); if (!f) return false; EcologyRelations.gift(BS.R, f, 'maw', BS.kind); BS.R.flash.push({ kind: 'offer', a: maw.guest, x, y, t: 0, life: 1 }); BS.said = `You offered ${BS.kind}`; BS.sayT = 2; return true; }
+function cycleFood() { BS.kind = FOODS[(FOODS.indexOf(BS.kind) + 1) % FOODS.length]; $('food').textContent = FOODNAME[BS.kind]; }
+function mawRide() { if (!BS.on || !maw || !maw.guest) return false; const g = maw.guest;
+  if (maw.on.ride) { maw.on.ride = null; EcologyRelations.dismount(BS.R, g); BS.said = 'You let go'; BS.sayT = 2; return true; }
+  let H = null, bd = P.len * 3.5; for (const c of BS.crew) { const f = c.f; if (!f || f.dead || f.hidden || EcologySim.bodyLen(sim, f) < P.len * 1.3) continue; const d = Math.hypot(f.x - P.x, f.y - P.y); if (d < bd) { bd = d; H = f; } }
+  if (!H) { BS.said = 'Nothing near is big enough to carry you'; BS.sayT = 2; return false; }
+  if (EcologyRelations.trust(BS.R, keyOfF(H), 'maw') < -0.2) { EcologyRelations.nudge(BS.R, keyOfF(H), 'maw', -0.05); BS.said = `${nameK(keyOfF(H))} will not carry you`; BS.sayT = 2; return false; }
+  maw.on.ride = H; maw.cd.hitch = 0; EcologyRelations.mount(BS.R, g, H); BS.said = `You ride ${nameK(keyOfF(H))}`; BS.sayT = 2; return true; }
+// ---- every tick in Bonds ----
+function bondTick(dt) {
+  const R = BS.R, b = B_(), C = sim.bounds.w / 2, R0 = ARENA() * 1.15; bondHooks(); EcologyRelations.hook(R); BS.cd = Math.max(0, BS.cd - dt); BS.sayT -= dt;
+  for (const c of BS.crew.slice()) { const f = c.f; if (!f || f.dead) { if (c.born || (b.keep && b.keep.includes(c.role))) { BS.crew.splice(BS.crew.indexOf(c), 1); continue; } if ((c.dead += dt) > 5) spawnCrew(c); continue; }
+    if (f.diet) f.diet.energy = Math.max(f.diet.energy, EcologyDiet.RULES.energyCap * 0.5);   // a test floor, as the Maw's: no one starves on the stage
+    const ox = f.x - C, oy = f.y - C, d = Math.hypot(ox, oy); if (d > R0) { f.vx -= ox / d * 240 * u0 * dt; f.vy -= oy / d * 240 * u0 * dt; }   // the arena's edge turns them back
+    // the Threat in Feed and Tame comes for the Maw now and then (it cannot eat it: the companions' cue to defend)
+    if (b.stalk && c.role === 'threat') { f.stalkT = (f.stalkT || 4) - dt; if (f.stalkT <= 0 && !f.target) { f.target = maw.guest; f.stalkT = 9 + Math.random() * 5; } if (f.target === maw.guest && Math.hypot(f.x - P.x, f.y - P.y) < P.len * 0.6) { f.target = null; f.full = 2; hurt(); } } }
+  // the Maw protects what trusts it: a hunter after a creature that trusts the Maw (0.25 or more) gives up when the Maw is close by it
+  for (const c of BS.crew) { const h = c.f, T = h && h.target; if (!T || T.dead || T === maw.guest || !T._role || Math.hypot(h.x - P.x, h.y - P.y) > P.len * 1.4) continue;
+    if (EcologyRelations.trust(R, keyOfF(T), 'maw') < 0.25 || EcologySim.bodyLen(sim, h) > P.len * 1.5) continue; R.ctx.repel(h, P.x, P.y); EcologyRelations.nudge(R, keyOfF(T), 'maw', 0.08, 'protected'); R.flash.push({ kind: 'guard', a: maw.guest, b: h, t: 0, life: 0.9 }); BS.said = `You drove ${nameK(keyOfF(h))} off ${nameK(keyOfF(T))}`; BS.sayT = 2; }
+  for (let k = BS.food.length - 1; k >= 0; k--) { const q = BS.food[k]; q.t -= dt; if (q.f.dead || q.f.caught || q.t <= 0) { if (!q.f.dead && !q.f.caught) EcologySim.kill(sim, q.f); BS.food.splice(k, 1); } }
+  if (b.food) { BS.foodT = (BS.foodT || 0) - dt; const g = BS.crew.find((c) => c.role === b.food && c.f && !c.f.dead); if (g && BS.foodT <= 0) { BS.foodT = 3; const a = Math.random() * TAU; dropFood(g.f.x + Math.cos(a) * 30 * u0, g.f.y + Math.sin(a) * 30 * u0, 'meat'); } }
+  const H = maw.on && maw.on.ride, mb = EcologyRelations.bondOf(maw.guest); if (mb && mb.kind === 'ride' && H !== mb.b) EcologyRelations.dismount(R, maw.guest); if (H && !H.dead) EcologyRelations.nudge(R, keyOfF(H), 'maw', 0.02 * dt);
+  if (UI.drive === 'auto' && (b.id === 'tame' || b.id === 'lure' || b.id === 'last') && (BS.autoT -= dt) <= 0) { BS.autoT = 5 + Math.random() * 3; cycleFood(); mawOffer(); }
+  EcologyRelations.step(R, dt); eggTick(dt); bondDraw();
+  if (b.goal) { const n = BS.crew.filter((c) => b.keep.includes(c.role) && c.f && !c.f.dead).length; BS.kind = n;
+    if (!n && !BS.gone) { BS.gone = true; BS.said = `The last ${nameK(BS.picks[BS.i][0])} is gone`; BS.sayT = 1e9; }
+    if (n >= b.goal && !BS.won) { BS.won = true; BS.said = `${nameK(BS.picks[BS.i][0])}: ${n} again`; BS.sayT = 6; } }
+  if ((BS.plateT = (BS.plateT || 0) - dt) <= 0) { BS.plateT = 0.25; bondTrust(); }
+  say = BS.sayT > 0 ? BS.said : ''; tone = say ? 'tell' : '';
+}
+// ---- marks: bonds in green, as on the field ----
+function bondDraw() { const R = BS.R, ll = (f) => (isMawF(f) ? P.len : EcologySim.bodyLen(sim, f)), at = (f) => (isMawF(f) ? P : f);
+  const dots = (c, a, B, n) => { for (let i = 0; i < n; i += 2) seg(c, a.x + (B.x - a.x) * i / n, a.y + (B.y - a.y) * i / n, a.x + (B.x - a.x) * (i + 1) / n, a.y + (B.y - a.y) * (i + 1) / n); };
+  for (const bd of R.bonds) { const a = at(bd.a), B2 = bd.b ? at(bd.b) : null, L = ll(bd.a);
+    switch (bd.kind) {
+      case 'ride': if (bd.phase === 'on') arc('tie', a.x, a.y, L * 0.45, clock.t * 2, clock.t * 2 + TAU, true); else if (B2) seg('tie', a.x, a.y, B2.x, B2.y); break;
+      case 'latch': if (bd.phase === 'on') arc('red', a.x, a.y, L * 0.5, 0, TAU); break;
+      case 'clean': if (B2) { seg('tie', a.x, a.y, B2.x, B2.y); arc('tie', B2.x, B2.y, ll(bd.b) * 0.7, 0, TAU, true); } break;
+      case 'mob': if (B2) { const d = Math.hypot(B2.x - a.x, B2.y - a.y) || 1, k = Math.min(1, L * 1.2 / d); seg('red', a.x, a.y, a.x + (B2.x - a.x) * k, a.y + (B2.y - a.y) * k); } break;
+      case 'follow': if (B2) dots('ink', a, B2, 6); break;
+      case 'companion': if (B2) { dots('tie', a, B2, 8); arc('tie', a.x, a.y, L * 0.5, 0, TAU, true); } break;
+      case 'hide': if (bd.phase === 'in') arc('tie', a.x, a.y, L * 0.6, 0, TAU, true); break;
+      case 'lure': if (B2) dots('amb', a, B2, 8); break; } }
+  for (const fl of R.flash) { const a = fl.a && at(fl.a), b = fl.b && at(fl.b), k = 1 - fl.t / fl.life;
+    if (fl.kind === 'guard' && a && b) { thick('tie', a.x, a.y, b.x, b.y, 2 * u0); arc('tie', a.x, a.y, ll(fl.a) * (0.8 + 0.4 * (1 - k)), 0, TAU); }
+    else if (fl.kind === 'feed' && a && b) seg('tie', a.x, a.y, b.x, b.y);
+    else if (fl.kind === 'clean' && b) arc('tie', b.x, b.y, ll(fl.b) * (0.5 + 0.6 * (1 - k)), 0, TAU);
+    else if (fl.kind === 'mob' && b) cross('red', b.x, b.y, 8 * u0);
+    else if (fl.kind === 'offer') arc('tie', fl.x, fl.y, (6 + 18 * (1 - k)) * u0, 0, TAU); }
+  // food by kind: fruit a green diamond, a morsel an ink ring, meat a red triangle
+  for (const q of BS.food) { const f = q.f, r = 6 * u0; if (f.dead) continue;
+    if (f._kind === 'fruit') { seg('tie', f.x - r, f.y, f.x, f.y - r); seg('tie', f.x, f.y - r, f.x + r, f.y); seg('tie', f.x + r, f.y, f.x, f.y + r); seg('tie', f.x, f.y + r, f.x - r, f.y); }
+    else if (f._kind === 'meat') { for (let i = 0; i < 3; i++) { const a0 = -Math.PI / 2 + i * TAU / 3, a1 = a0 + TAU / 3; seg('red', f.x + Math.cos(a0) * r, f.y + Math.sin(a0) * r, f.x + Math.cos(a1) * r, f.y + Math.sin(a1) * r); } }
+    else arc('ink', f.x, f.y, r * 0.8, 0, TAU); }
+  // how each creature feels about the Maw: a green arc for trust, red for fear
+  for (const c of BS.crew) { const f = c.f; if (!f || f.dead || f.hidden) continue; const t = EcologyRelations.trust(BS.R, c.key, 'maw'); if (Math.abs(t) < 0.08) continue; const r = ll(f) * 0.55 + 4 * u0, a0 = -Math.PI / 2; arc(t > 0 ? 'tie' : 'red', f.x, f.y, r, a0, a0 + TAU * Math.min(1, Math.abs(t))); }
+}
+// ---- the plate: the relation, the specimens, and the trust that matters in it ----
+function bondPlate() { const b = B_(), picks = BS.picks[BS.i];
+  $('ix').textContent = String(BS.i + 1).padStart(2, '0'); $('ix').nextElementSibling.textContent = '/ ' + String(BONDS.length).padStart(2, '0');
+  $('name').textContent = b.name; $('who').textContent = b.slots.map((s, k) => s[1] + ': ' + nameK(picks[k])).join(' · '); $('rule').innerHTML = b.rule(); bondTrust(); }
+const BAR = (t) => { const n = Math.round(Math.abs(t) * 8); return (t < 0 ? '−' : '+') + Math.abs(t).toFixed(2) + ' ' + '▮'.repeat(n) + '▯'.repeat(8 - n); };
+const RUNG = (t) => (t >= 0.75 ? 'defends you' : t >= 0.5 ? 'walks with you' : t >= 0.25 ? 'calm near you' : t > -0.15 ? 'wary' : t > -0.5 ? 'uneasy' : 'afraid');
+function bondTrust() { if (!BS.on || !BS.R) return; const R = BS.R, b = B_(), picks = BS.picks[BS.i], keys = [...new Set(picks)], rows = [];
+  for (const k of keys) { const t = EcologyRelations.trust(R, k, 'maw'), seen = BS.seen[k] || {}, T = TASTE[k] || (taste(k, 'morsel'), TASTE[k]), s = EcologyRelations.satedOf(R, k);
+    const tastes = FOODS.map((f) => `${FOODNAME[f]} ${seen[f] ? ({ love: '♥', like: '✓', meh: '·', hate: '✕' }[T[f]]) : '?'}`).join('  ');
+    rows.push(`<b>${nameK(k)}</b> → you <span class="tb">${BAR(t)}</span> ${RUNG(t)}${s > 0.05 ? ` · full ${Math.round(Math.min(1, s) * 100)}%` : ''}<br><span class="micro">${tastes}</span>`); }
+  for (const p of EcologyRelations.table(R)) { if (p.a === 'maw' || p.b === 'maw' || !keys.includes(p.a) || !keys.includes(p.b)) continue; if (rows.length > 6) break; rows.push(`<b>${nameK(p.a)}</b> → ${nameK(p.b)} <span class="tb">${BAR(p.v)}</span>`); }
+  const top = []; if (b.goal) top.push(`<b>Its kind</b> ${BS.kind || 0} / ${b.goal}${BS.gone ? ' · gone' : BS.won ? ' · raised' : ''}`); if (BS.eggs || (BS.eggList && BS.eggList.length)) top.push(`<b>Eggs</b> ${BS.eggs || 0} taken · ${(BS.eggList || []).length} in the nest`);
+  $('counter').innerHTML = (top.length ? top.join(' · ') + '<br>' : '') + rows.join('<br>'); }
+// ---- the rack in Bonds: chips are the relations; the Specimens row picks who plays each part ----
+const SPEC_LIST = SPECIES.map((s, i) => [s.key, s.name]).filter(([k]) => k && k !== 'worm').sort((a, b) => a[1].localeCompare(b[1]));
+function bondChips() { const el = $('chips'); el.innerHTML = '';
+  if (!BS.on) { PATTERNS.forEach((p, i) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.i = i; b.innerHTML = `<i>${String(i + 1).padStart(2, '0')}</i>${p.name}`; b.onclick = () => { if (ready) pick(i); }; b.setAttribute('aria-pressed', String(UI.sel.includes(i))); el.appendChild(b); }); return; }
+  BONDS.forEach((p, i) => { const b = document.createElement('button'); b.type = 'button'; b.innerHTML = `<i>${String(i + 1).padStart(2, '0')}</i>${p.name}`; b.setAttribute('aria-pressed', String(i === BS.i)); b.onclick = () => { if (ready) startBond(i); }; el.appendChild(b); }); }
+function bondSpecs() { const el = $('specs'); el.innerHTML = '<span class="micro" style="align-self:center;padding-right:4px">Specimens</span>'; const b = B_();
+  b.slots.forEach(([, label], s) => { const w = document.createElement('label'); w.className = 'spec'; w.innerHTML = `<span class="micro">${label}</span>`; const sel = document.createElement('select'); sel.setAttribute('aria-label', label);
+    for (const [k, n] of SPEC_LIST) { const o = document.createElement('option'); o.value = k; o.textContent = n; sel.appendChild(o); } sel.value = BS.picks[BS.i][s];
+    sel.onchange = () => { BS.picks[BS.i][s] = sel.value; startBond(BS.i); }; w.appendChild(sel); el.appendChild(w); }); }
+function syncMode() { const on = BS.on; $('moves').hidden = on; $('specs').hidden = !on; for (const id of ['food', 'offer', 'ride']) $(id).hidden = !on; $('mixg').hidden = on; $('sizeg').hidden = on;
+  for (const b of $('mode').querySelectorAll('button')) b.setAttribute('aria-pressed', String((b.dataset.v === 'bonds') === on)); }
+function setMode(m) { if (!ready) return; if (m === 'bonds') { if (!BS.on) startBond(BS.i); } else if (BS.on) { BS.on = false; stopBonds(); if (flora) EcologyFlora.clear(flora); $('ix').nextElementSibling.textContent = '/ 17'; bondChips(); syncMode(); start([UI.i]); } }
+$('mode').onclick = (e) => { const b = e.target.closest('button'); if (b) setMode(b.dataset.v); };
+$('food').onclick = () => cycleFood(); $('offer').onclick = () => mawOffer(); $('ride').onclick = () => { if (UI.drive !== 'hand') { UI.drive = 'hand'; driveSync(); } mawRide(); };
+bondChips();
+addEventListener('keydown', (e) => { if (!BS.on || e.metaKey || e.ctrlKey || e.repeat) return; const k = e.key.toLowerCase(); if (k === 'g') mawOffer(); else if (k === 'f') cycleFood(); else if (k === 't') { if (UI.drive !== 'hand') { UI.drive = 'hand'; driveSync(); } mawRide(); } });
+// ---- eggs: a kind that trusts the Maw past 0.6 lays near it. Collect one (walk over it) for the Eggs count, or leave it and it
+// hatches a young one in 35 s; a hunter that finds it eats it. Each kind's egg is generated from its own look: material, colours,
+// and a shape and markings seeded by its name ----
+const EGG = { trust: 0.6, every: [16, 24], hatch: 35, max: 8, crew: 16 }, EGGLOOK = {}, EGGCOL = {};
+function eggLook(key) { let g = EGGLOOK[key]; if (g) return g; const L = LOOKS[key] || {}, C = L.colors || ['#cccccc', '#333333', '#eeeeee', '#bbbbbb', '#ff8844'];
+  let h = 2166136261; for (const c of key) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; const r = (n) => ((h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0) % 1000) / 1000 * n;
+  g = { long: 1.15 + r(0.5), point: r(0.35), mark: ['bands', 'spots', 'veins', 'speckle', 'cap'][Math.floor(r(5))], n: 2 + Math.floor(r(4)), tilt: r(TAU), shell: L.material || 'glass', line: C[3], body: C[0], glow: C[2], accent: C[4] };
+  for (const c of [g.line, g.glow, g.accent]) { const k = 'egg' + c; if (!marks[k]) { marks[k] = []; EGGCOL[k] = hexRGB(c); } }
+  return (EGGLOOK[key] = g); }
+// an egg in lines: an outline whose top end is narrower (point), drawn as three stacked rings that read as a dome from above, plus
+// its markings; glass shells dashed, ember ones with a glow ring
+function drawEgg(e) { const g = eggLook(e.key), s = e.size * (0.8 + 0.2 * Math.min(1, e.t / 2)), ln = 'egg' + g.line, gl = 'egg' + g.glow, ac = 'egg' + g.accent, ca = Math.cos(g.tilt), sa = Math.sin(g.tilt), wob = e.t > EGG.hatch - 5 ? Math.sin(e.t * 18) * 0.06 : 0;
+  const pt = (u, v, k) => { const x = u * s * k, y = v * s * g.long * k; return [e.x + x * ca - y * sa + wob * s, e.y + x * sa + y * ca]; };
+  const ring = (c, k, lift, dash) => { LIFT = lift; let p0 = null; for (let i = 0; i <= 24; i++) { const a = i / 24 * TAU, v = Math.sin(a), w = 1 - g.point * Math.max(0, v), p = pt(Math.cos(a) * w, v, k); if (p0 && !(dash && i % 2)) seg(c, p0[0], p0[1], p[0], p[1]); p0 = p; } LIFT = 0; };
+  const glass = g.shell === 'glass';
+  ring(ln, 1, 0, glass); ring(ln, 0.8, s * 0.35, false); ring(ln, 0.45, s * 0.62, glass);
+  if (g.shell === 'ember') ring(gl, 1.25, 0, true);
+  LIFT = s * 0.3;
+  if (g.mark === 'bands') for (let i = 1; i <= g.n; i++) { const v = -0.8 + 1.6 * i / (g.n + 1), w = Math.sqrt(Math.max(0, 1 - v * v)) * (1 - g.point * Math.max(0, v)), a = pt(-w, v, 0.95), b = pt(w, v, 0.95); seg(ac, a[0], a[1], b[0], b[1]); }
+  else if (g.mark === 'spots') for (let i = 0; i < g.n + 2; i++) { const a = i * 2.39996, rr = 0.25 + 0.45 * ((i * 0.618) % 1), c = pt(Math.cos(a) * rr, Math.sin(a) * rr, 1); arc(ac, c[0], c[1], s * 0.12, 0, TAU); }
+  else if (g.mark === 'veins') { for (let j = 0; j < g.n; j++) { let p = pt(-0.6 + j * 1.2 / Math.max(1, g.n - 1), -0.85, 1); for (let i = 1; i <= 5; i++) { const q = pt(-0.6 + j * 1.2 / Math.max(1, g.n - 1) + (i % 2 ? 0.12 : -0.12), -0.85 + i * 0.32, 1); seg(gl, p[0], p[1], q[0], q[1]); p = q; } } }
+  else if (g.mark === 'speckle') for (let i = 0; i < 10 + g.n * 3; i++) { const a = i * 2.39996, rr = 0.85 * Math.sqrt((i + 0.5) / (10 + g.n * 3)), c = pt(Math.cos(a) * rr, Math.sin(a) * rr, 1); seg(ac, c[0], c[1], c[0] + s * 0.05, c[1]); }
+  else { const a = pt(-0.7, 0.35, 1), b = pt(0.7, 0.35, 1); seg(ac, a[0], a[1], b[0], b[1]); arc(ac, pt(0, 0.7, 1)[0], pt(0, 0.7, 1)[1], s * 0.2, 0, TAU); }
+  LIFT = 0; if (e.t > EGG.hatch - 5) arc('amb', e.x, e.y, s * 1.6, 0, TAU, true); }
+function eggTick(dt) { const R = BS.R, b = B_(); BS.eggList = BS.eggList || [];
+  for (const c of BS.crew) { const f = c.f; if (!f || f.dead || f.hidden || c.young > 0) continue; if (EcologyRelations.trust(R, c.key, 'maw') < EGG.trust) { c.layT = null; continue; }
+    if (c.layT == null) c.layT = EGG.every[0] * 0.5 + Math.random() * 6; if ((c.layT -= dt) > 0 || BS.eggList.length >= EGG.max) continue; c.layT = EGG.every[0] + Math.random() * (EGG.every[1] - EGG.every[0]);
+    const size = Math.max(5, Math.min(16, c.size * 0.28)) * u0; BS.eggList.push({ x: f.x - Math.cos(f.ang || 0) * EcologySim.bodyLen(sim, f) * 0.6, y: f.y - Math.sin(f.ang || 0) * EcologySim.bodyLen(sim, f) * 0.6, key: c.key, role: c.role, size, t: 0, from: c });
+    BS.said = `${nameK(c.key)} laid an egg`; BS.sayT = 2.5; }
+  for (let i = BS.eggList.length - 1; i >= 0; i--) { const e = BS.eggList[i]; e.t += dt;
+    if (UI.drive === 'hand' && Math.hypot(P.x - e.x, P.y - e.y) < P.r + e.size) {   /* only by hand: Auto leaves them to hatch */ BS.eggList.splice(i, 1); BS.eggs = (BS.eggs || 0) + 1; BS.said = `You took ${nameK(e.key)}'s egg`; BS.sayT = 2; continue; }
+    let lost = null; for (const c of BS.crew) { const f = c.f; if (!f || f.dead || f.full > 0) continue; if (eatsOf(f).includes(e.role) && Math.hypot(f.x - e.x, f.y - e.y) < EcologySim.bodyLen(sim, f) * 0.4) { lost = f; break; } }
+    if (lost) { BS.eggList.splice(i, 1); lost.full = 2; EcologyRelations.nudge(R, e.key, keyOfF(lost), -0.2, 'ate an egg'); BS.said = `${nameK(keyOfF(lost))} ate an egg`; BS.sayT = 2.5; continue; }
+    if (e.t >= EGG.hatch && BS.crew.length < EGG.crew) { BS.eggList.splice(i, 1); const c = { role: e.role, key: e.key, size: e.from.size, hx: e.x, hy: e.y, young: 30, born: true }; if (spawnCrew(c)) { c.f.scale *= 0.5; c.grow = c.f.scale; BS.crew.push(c); BS.said = `A young ${nameK(e.key)} hatched`; BS.sayT = 3; } continue; }
+    drawEgg(e); }
+  // the young grow to full size over 30 s
+  for (const c of BS.crew) if (c.young > 0 && c.f && !c.f.dead) { c.young -= dt; c.f.scale = c.grow * (2 - Math.max(0, c.young) / 30); }
+}
 // ---- the hand: drag anywhere to walk (a stick where the finger lands), the round button or Space to lunge, WASD or arrows on a keyboard ----
 { const cv = $('cv'), st = $('stick'); let id = null, ox = 0, oy = 0;
   cv.addEventListener('pointerdown', (e) => { if (id != null) return; id = e.pointerId; ox = e.clientX; oy = e.clientY; st.hidden = false; st.style.left = ox + 'px'; st.style.top = oy + 'px'; st.firstChild.style.transform = ''; try { cv.setPointerCapture(id); } catch (er) {} if (UI.drive !== 'hand') { UI.drive = 'hand'; driveSync(); } });
@@ -596,7 +829,7 @@ segUI('size', 'size', Number, () => { if (ready) start(UI.sel); }); segUI('mix',
   const up = (e) => { if (e.pointerId !== id) return; id = null; pad.move = null; st.hidden = true; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   const lg = $('lunge'), down = (on) => { pad.hold = on; lg.classList.toggle('down', on); };
   lg.addEventListener('pointerdown', (e) => { e.preventDefault(); down(true); try { lg.setPointerCapture(e.pointerId); } catch (er) {} }); lg.addEventListener('pointerup', () => down(false)); lg.addEventListener('pointercancel', () => down(false));
-  addEventListener('keydown', (e) => { const k = e.key.toLowerCase(); if (k === ' ') { down(true); e.preventDefault(); } else if (/^[1-9]$/.test(k)) { if (ready) pick(+k - 1); } else if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) { pad.keys.add(k); if (UI.drive !== 'hand') { UI.drive = 'hand'; driveSync(); } e.preventDefault(); } });
+  addEventListener('keydown', (e) => { const k = e.key.toLowerCase(); if (k === ' ') { down(true); e.preventDefault(); } else if (/^[1-9]$/.test(k)) { if (ready) { if (BS.on) { if (+k <= BONDS.length) startBond(+k - 1); } else pick(+k - 1); } } else if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) { pad.keys.add(k); if (UI.drive !== 'hand') { UI.drive = 'hand'; driveSync(); } e.preventDefault(); } });
   addEventListener('keyup', (e) => { const k = e.key.toLowerCase(); if (k === ' ') down(false); pad.keys.delete(k); }); }
 // ---- hide the controls: the rack and the plate go, the readouts, Lunge and this button stay (H on a keyboard); remembered on the device ----
 function setBare(on) { document.body.classList.toggle('bare', on); const b = $('bare'); b.textContent = on ? 'Show' : 'Hide'; b.setAttribute('aria-pressed', String(on)); b.setAttribute('aria-label', on ? 'Show the controls' : 'Hide the controls'); resize(); try { localStorage.setItem('maw-combat-bare', on ? '1' : '0'); } catch (e) {} }
@@ -613,6 +846,7 @@ function tick(dt) {
     say = act.map((a) => a.say).filter(Boolean).join(' + '); tone = act.some((a) => a.tone === 'hurt') ? 'hurt' : act.some((a) => a.tone === 'tell') ? 'tell' : '';
     for (const q of field) { if (q.stiff) q.rigid = true; place(q); } }
   { const ev = diet && diet.events, e = ev && ev[ev.length - 1]; if (e && e !== lastEv) { lastEv = e; if (e.text && !/mutate|grew/i.test(e.text)) { word = e.text; wordT = 2.2; } } if (wordT > 0) { wordT -= dt; say = (say ? say + ' \u00b7 ' : '') + word; if (!tone) tone = 'tell'; } }
+  if (BS.on && BS.R) bondTick(dt);
   arc('ink', P.x, P.y, P.r, 0, TAU, true);   // what counts as the Maw for a hit
   lastFill = fillOut(); lastMarks = marksOut();
   if (flora && flora.plants.length) EcologyFlora.step(flora, dt);
@@ -650,6 +884,7 @@ requestAnimationFrame(loop);
 <script src="../../../packages/maw/fangs.js"></script>
 <script src="../../../packages/maw/maw-wing.js"></script>
 <script src="../../../packages/ecology/ecology-diet.js"></script>
+<script src="../../../packages/ecology/ecology-relations.js"></script>
 <script src="../../../packages/maw/ecology-maw.js"></script>
 <script src="../../../packages/maw/ecology-maw-ai.js"></script>
 <script src="../../../packages/kit/data/kit-plant-parts.js"></script>
@@ -671,8 +906,9 @@ try {
   readMaw(); u = u0 = P.len / 50;
   cam.x = P.x; cam.y = P.y; cam.vis = ARENA() * 1.8;
   flora = window.EcologyFlora && window.FloraGrow ? EcologyFlora.create(sim, { plants: { plants: [] } }) : null; growPlants();
-  ready = true; $('msg').hidden = true; resize(); start([UI.i]);
-  window.__arena = { impact, hit: () => { score.safe = 0; hurt(); }, PATTERNS, TWR, get act() { return act; }, get flora() { return flora; }, get autoStill() { return autoStill; }, tick, sim, maw, P, field, score, get u() { return u; }, get B() { return B; }, pad, UI, start };
+  ready = true; $('msg').hidden = true; resize(); start([UI.i]); syncMode();
+  { const h = location.hash.slice(1), m = /^bond(?:s)?(?:-([a-z]+))?$/.exec(h), b = hash.get('bond'); if (m || b) { const id = (m && m[1]) || b, i = BONDS.findIndex((x) => x.id === id); startBond(i >= 0 ? i : 0); } }
+  window.__arena = { BS, BONDS, startBond, setMode, offer: mawOffer, ride: mawRide, cycleFood, taste, impact, hit: () => { score.safe = 0; hurt(); }, PATTERNS, TWR, get act() { return act; }, get flora() { return flora; }, get autoStill() { return autoStill; }, tick, sim, maw, P, field, score, get u() { return u; }, get B() { return B; }, pad, UI, start };
 } catch (e) { console.error(e); $('msg').textContent = 'The kit did not load: ' + (e && e.message || e); }
 </script>
 </body></html>
