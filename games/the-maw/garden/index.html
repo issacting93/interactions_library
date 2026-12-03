@@ -64,6 +64,10 @@ body.day .plate, body.day .ro { background: rgba(13,10,20,.62); border-radius: 1
 @media (max-width: 760px) { .rack .row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .rack .row::-webkit-scrollbar { display: none; } .rack .grp { flex: none; } }   /* a phone: the controls are one strip to swipe along, not ten rows over the field */
 #lunge { position: fixed; right: var(--gutr); width: 84px; height: 84px; border-radius: 50%; border-color: var(--l4); background: rgba(29,29,32,.6); padding: 0; letter-spacing: .16em; }
 #lunge.down { border-color: var(--acc); color: var(--acc); }
+#offer { right: calc(var(--gutr) + 162px); }
+.act { position: fixed; right: calc(var(--gutr) + 96px); width: 56px; height: 56px; border-radius: 50%; border-color: var(--l4); background: rgba(29,29,32,.6); padding: 0; font-size: 10px; letter-spacing: .12em; }
+.act.on { border-color: #4fc58e; color: #4fc58e; }
+.act.cd { opacity: .45; }
 #bare { position: fixed; left: var(--gut); min-height: 44px; padding: 0 12px; background: rgba(29,29,32,.6); color: var(--ink2); border-color: var(--l2); }
 body.bare .rack, body.bare .plate { display: none; }
 #follow { position: fixed; left: var(--gut); min-height: 44px; padding: 0 12px; background: rgba(29,29,32,.6); color: var(--acc); border-color: var(--acc); display: none; }
@@ -103,6 +107,7 @@ body.film > :not(#cv):not(#fx):not(#rays):not(#grain):not(#rain):not(#haze):not(
   <div><span class="micro">Alive</span><b id="r-alive">0</b></div>
   <div class="sys"><b id="r-state">&nbsp;</b></div>
   <div class="sys"><b id="r-wx">&nbsp;</b></div>
+  <div class="sys"><b id="r-bond">&nbsp;</b></div>
 </div>
 <canvas id="map" width="264" height="264" aria-label="Map of the field: the noise map of the ground cover in green (brighter: lighter and taller), machines as rings, the Maw in white, creatures after it in red, creatures in a fight in amber"></canvas>
 <div id="log" aria-live="polite"></div>
@@ -111,12 +116,15 @@ body.film > :not(#cv):not(#fx):not(#rays):not(#grain):not(#rain):not(#haze):not(
 <button id="bare" type="button" aria-pressed="false">Hide</button>
 <button id="follow" type="button" aria-label="Follow the Maw again">Follow</button>
 <button id="lunge" type="button" aria-label="Lunge: hold to coil, let go to strike">Lunge</button>
+<button id="ride" class="act" type="button" aria-label="Ride: climb on the nearest creature big enough to carry the Maw (T); move to get off">Ride</button>
+<button id="offer" class="act" type="button" aria-label="Offer: leave food for whoever takes it, or shake it out of thick cover (G)">Offer</button>
 <div id="sess" hidden><div class="sh"><span class="micro">Session log</span><span id="s-sum"></span><button type="button" id="s-x" aria-label="Close the log">Close</button></div>
-  <div class="sf"><span class="seg" id="s-f"><button type="button" data-v="all" aria-pressed="true">All</button><button type="button" data-v="maw">Maw</button><button type="button" data-v="fight">Fights</button><button type="button" data-v="death">Deaths</button><button type="button" data-v="grow">Growth</button></span>
+  <div class="sf"><span class="seg" id="s-f"><button type="button" data-v="all" aria-pressed="true">All</button><button type="button" data-v="maw">Maw</button><button type="button" data-v="fight">Fights</button><button type="button" data-v="death">Deaths</button><button type="button" data-v="grow">Growth</button><button type="button" data-v="bond">Bonds</button></span>
   <button type="button" id="s-json">JSON</button><button type="button" id="s-csv">CSV</button></div><div id="s-list"></div></div>
 <div class="rack">
   <div class="row">
     <span class="grp"><span class="micro">Maw</span><span class="seg" id="drive"><button type="button" data-v="auto">Auto</button><button type="button" data-v="hand">Mine</button></span></span>
+    <span class="grp"><span class="micro">Bonds</span><span class="seg" id="rel"><button type="button" data-v="on">On</button><button type="button" data-v="off">Off</button></span></span>
     <span class="grp"><span class="micro">Fights</span><span class="seg" id="war"><button type="button" data-v="all">All</button><button type="button" data-v="me">On me</button></span></span>
     <span class="grp"><span class="micro">Pace</span><span class="seg" id="pace"><button type="button" data-v="0.47">Maw</button><button type="button" data-v="0.7">Fast</button><button type="button" data-v="1">Clip</button></span></span>
     <span class="grp"><span class="micro">View</span><span class="seg" id="view"><button type="button" data-v="near">Near</button><button type="button" data-v="far">Far</button><button type="button" data-v="free">Free</button></span></span>
@@ -182,7 +190,7 @@ const PATTERNS = [
 // pattern's clock at that ratio, so each attack is as fast against the Maw as it was against the clip's player
 const MAW_PACE = 0.47, T = (x) => (x * Math.sqrt(UI.size) / UI.pace).toFixed(1);
 { const i = PATTERNS.findIndex((p) => p.id === 'slam'); PATTERNS.splice(5, 0, PATTERNS.splice(i, 1)[0]); }
-const UI = { wx: 'auto', fog: 'off', look: 'route', mach: 'lit', gard: matchMedia && matchMedia('(pointer: coarse)').matches ? 'light' : 'on',   /* a phone starts with the lighter garden: plants at lower detail sooner, and none far off */ bal: 'new', grow: 'on', drive: 'auto', pace: MAW_PACE, view: 'near', move: 'own', size: 1, war: 'all' };
+const UI = { wx: 'auto', fog: 'off', look: 'route', mach: 'lit', gard: matchMedia && matchMedia('(pointer: coarse)').matches ? 'light' : 'on',   /* a phone starts with the lighter garden: plants at lower detail sooner, and none far off */ bal: 'new', grow: 'on', drive: 'auto', pace: MAW_PACE, view: 'near', move: 'own', size: 1, war: 'all', rel: new URLSearchParams(location.hash.slice(1)).get('bonds') === 'off' ? 'off' : 'on' };
 // ---- the tank: the game's own sim, emptied; only what a pattern puts in it lives here ----
 const S = { size: 75, speed: 1, beh: 'on', sep: 2.4, align: 1, coh: 0.8, flow: 'free', vradius: 0.8, swirl: 1.2, ptr: 'ignore', dz: 0.0667, wiggle: 0.03, flex: 18, bank: 0.6, species: 'mixed', count: 30, seed: 1 };
 EcoCore.reseed(7);
@@ -224,7 +232,7 @@ try { R = EcologyRender.create(canvas, ES, { maxFish: 64 }); } catch (e) { $('ms
 // render scale: the device's pixel ratio (at most 2), times RES. RES steps down on its own when frames run long (a phone at 3x pays for every
 // pixel of a glass or vein shader) and back up when there is room; #res=0.75 pins it
 const RES_PIN = +new URLSearchParams(location.hash.slice(1)).get('res') || 0; let RES = RES_PIN || 1, rackH = 0;
-function resize() { dpr = Math.min(2, devicePixelRatio || 1) * RES; if (R) EcologyRender.resize(R, innerWidth * dpr, innerHeight * dpr); rackH = $('rack').offsetHeight; const b = (rackH + 14) + 'px'; $('log').style.bottom = (rackH + 72) + 'px'; $('lunge').style.bottom = b; $('bare').style.bottom = b; $('follow').style.bottom = (rackH + 66) + 'px'; }
+function resize() { dpr = Math.min(2, devicePixelRatio || 1) * RES; if (R) EcologyRender.resize(R, innerWidth * dpr, innerHeight * dpr); rackH = $('rack').offsetHeight; const b = (rackH + 14) + 'px'; $('log').style.bottom = (rackH + 72) + 'px'; $('lunge').style.bottom = b; $('bare').style.bottom = b; $('follow').style.bottom = (rackH + 66) + 'px'; $('ride').style.bottom = $('offer').style.bottom = (rackH + 28) + 'px'; }
 const perf = { t: 0, n: 0, slow: 0, fast: 0 };
 function pace(dt) { if (RES_PIN || dt <= 0 || dt > 0.25) return; perf.t += dt; perf.n++; if (perf.t < 2) return; const avg = perf.t / perf.n; perf.t = perf.n = 0;
   if (avg > 0.024) { perf.fast = 0; if (++perf.slow >= 1 && RES > 0.5 && Math.min(2, devicePixelRatio || 1) * RES > 1) { RES = Math.max(0.5, +(RES - 0.25).toFixed(2)); resize(); } }
@@ -236,7 +244,7 @@ const EYE_LOOK = R ? EcologyRender.lookOf({ material: 'plain', pattern: 'none', 
 if (R) SPECIES.forEach((sp, i) => { const L = LOOKS[sp.key]; EcologyRender.setLook(R, i, L && L.material !== 'own' ? L : null); });
 // ---- marks on the floor: tells in amber, what hurts in red, the rest in ink ----
 const INKC = [0.55, 0.54, 0.5], AMB = [0.91, 0.69, 0.29], RED = [1, 0.3, 0.37];
-const marks = { ink: [], amb: [], red: [], ambf: [], redf: [] };   // ambf, redf: the same colours drawn faint, to fill an area with hatching
+const marks = { ink: [], amb: [], red: [], ambf: [], redf: [], tie: [] };   // tie: bonds between creatures (ride, clean, guard, feed), in green   // ambf, redf: the same colours drawn faint, to fill an area with hatching
 function floorZ(x, y) { const W = walkers && walkers.W; return FLOOR * TD() - (W ? W.H((x - walkers.tw / 2) * walkers.ks, (y - walkers.th / 2) * walkers.ks) / walkers.ks : 0) - 2; }
 let LIFT = 0;   // marks drawn this far above the floor (tank units)
 let MARKS_ON = true;   // false while a pattern far from the camera runs: its tells are not built
@@ -249,7 +257,8 @@ function lane(c, x, y, ang, len, half) { const cx = Math.cos(ang), sy = Math.sin
 function pack(out, lists, colors) { let n = 0; for (const l of lists) n += l.length; if (!out.data || out.data.length < n) out.data = new Float32Array(Math.ceil(n * 1.5) + 64);
   let o = 0; out.batches.length = 0; lists.forEach((l, i) => { if (!l.length) return; out.data.set(l, o); out.batches.push({ start: o / 4, count: l.length / 4, color: colors[i] }); o += l.length; l.length = 0; }); out.verts = o / 4; return out; }
 const markOut = { data: null, verts: 0, batches: [] }, fillBuf = { data: null, verts: 0, batches: [] };
-function marksOut() { return pack(markOut, [marks.ink, marks.amb, marks.red], [INKC, AMB, RED]); }
+const TIE = [0.3, 0.8, 0.56];
+function marksOut() { return pack(markOut, [marks.ink, marks.amb, marks.red, marks.tie], [INKC, AMB, RED, TIE]); }
 let lastMarks = null, lastFill = null;
 function fillOut() { return pack(fillBuf, [marks.ambf, marks.redf], [AMB, RED]); }
 // what never moves (the tower, the arena's edge) is built once, and again only when the Size changes
@@ -599,12 +608,13 @@ function mawInput(dt) {
   if (!move && pad.keys.size) { const x = (pad.keys.has('d') || pad.keys.has('arrowright') ? 1 : 0) - (pad.keys.has('a') || pad.keys.has('arrowleft') ? 1 : 0), y = (pad.keys.has('s') || pad.keys.has('arrowdown') ? 1 : 0) - (pad.keys.has('w') || pad.keys.has('arrowup') ? 1 : 0); if (x || y) move = [x, y]; }
   if (move && cam.yaw) { const s = Math.sin(cam.yaw * DEG), c = Math.cos(cam.yaw * DEG); move = [move[0] * c + move[1] * s, -move[0] * s + move[1] * c]; }   // the screen's right and down, on the ground
   // the lunge is aimed at the nearest thing the Maw can eat
-  let aim = null, best = 1e9; for (const f of sim.fish) { if (f.dead || f.hidden || f.maw || f.caught) continue; const dx = f.x - M.x, dy = f.y - M.y, d = Math.hypot(dx, dy); if (d >= best || d > M.len * 3 * (1 - 0.45 * WX.fog)) continue; if (!EcologyMaw.edible(maw, f)) continue; best = d; aim = [dx, dy]; }
+  let aim = null, best = 1e9; for (const f of sim.fish) { if (f.dead || f.hidden || f.maw || f.caught || f._gift === 'maw') continue; const dx = f.x - M.x, dy = f.y - M.y, d = Math.hypot(dx, dy); if (d >= best || d > M.len * 3 * (1 - 0.45 * WX.fog)) continue; if (!EcologyMaw.edible(maw, f)) continue; best = d; aim = [dx, dy]; }
   if (UI.drive === 'auto' && !move) {   // Auto explores: waypoint to waypoint across the field, never into a tower, and eats what comes in reach
     if (!pad.wp || Math.hypot(pad.wp[0] - M.x, pad.wp[1] - M.y) < 30 * u0 || (pad.wpT -= dt) < 0) { for (let k = 0; k < 30; k++) { const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * WR * 0.9, x = WC.x + Math.cos(a) * r, y = WC.y + Math.sin(a) * r; if (TOWERS.every((t) => Math.hypot(t.x - x, t.y - y) > t.r + 60 * u0)) { pad.wp = [x, y]; break; } } pad.wpT = 25; }
     move = [pad.wp[0] - M.x, pad.wp[1] - M.y];
     if (pad.ah > 0) { pad.ah -= dt; pad.hold = pad.ah > 0; move = null; } else if (aim && best < M.len * 1.25 && maw.state === 'walk' && !pad.holdBtn) { pad.ah = 0.75; pad.hold = true; } }
   if (autoStill && UI.drive === 'auto' && !pad.move && !pad.keys.size) move = null;
+  if (UI.drive === 'auto' && maw.on && maw.on.ride && !pad.move && !pad.keys.size) move = null;   // Auto stays on what it rides until it lets go
   if (move) { const ox = M.x - WC.x, oy = M.y - WC.y, d = Math.hypot(ox, oy); if (d > WR && ox * move[0] + oy * move[1] > 0) move = [-ox, -oy]; }   // the field's edge turns it back
   EcologyMaw.input(maw, { move: move || null, aim: aim || move || null, hold: pad.hold });
 }
@@ -769,7 +779,7 @@ const RUN = {
       else { m.st = 'escort'; const side = k % 2 ? 1 : -1, along = (0.45 - 0.28 * Math.floor(k / 2)) * len, lat = side * len * (0.5 + 0.08 * Math.floor(k / 2)), tx = q.x + fx * along - fy * lat, ty = q.y + fy * along + fx * lat, dd = Math.hypot(tx - m.x, ty - m.y); seek(m, tx, ty, Math.min(200 * u, 22 * u0 + dd * 2), 4, dt); } });
     // the Maw: if it comes in slowly and keeps from lunging, the swifts let it be
     const dm = Math.hypot(MAWP.x - q.x, MAWP.y - q.y), lunging = maw.state === 'lunge' || maw.state === 'hold';
-    if (!A.accepted) { if (dm < RG * 1.2 && !lunging && P !== MAWP) { A.calm += dt; arc('ink', MAWP.x, MAWP.y, MAWP.r * 1.7, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, A.calm / 6)); if (A.calm >= 6) { A.accepted = true; log('The swifts <b>accept</b> <b class="v">the Maw</b>', true); ev('accept', tag(A)); } } else if (lunging && dm < RG) A.calm = 0; else A.calm = Math.max(0, A.calm - dt * 0.5); }
+    if (!A.accepted) { if (dm < RG * 1.2 && !lunging && P !== MAWP) { A.calm += dt; arc('ink', MAWP.x, MAWP.y, MAWP.r * 1.7, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, A.calm / 6)); if (A.calm >= 6) { A.accepted = true; log('The swifts <b>accept</b> <b class="v">the Maw</b>', true); ev('accept', tag(A)); relAccept(true); } } else if (lunging && dm < RG) A.calm = 0; else A.calm = Math.max(0, A.calm - dt * 0.5); }
     if (threat || dm < RG * 1.5) arc(threat ? 'amb' : 'ink', q.x, q.y, RG, 0, TAU, !threat);
     state(threat ? 'The swifts mob' : A.accepted ? 'You ride with it' : 'Gliding'); },
   // 1. Charge: the Strike Lance. Its tank dash, given a lock that can be read.
@@ -1058,7 +1068,7 @@ function updTP(A, dt) { const T = A.tp, f = T.f, v = Math.hypot(f.vx, f.vy); T.x
 // who it goes after: the Maw on its ground (or close) unless the Maw has outgrown it; then what the food web says it can eat, or a rival on its ground
 // the new abilities choose differently: Territory anything big enough inside its ring, the Manta whatever hunts it or its swifts inside its ring, the Ink eel whatever threatens it
 function pickSpecial(A) { const f0 = A.B.f, me = UI.war === 'me';
-  if (A.id === 'territory') { const R = terrR(A), H = A.home, len = lenOf(f0); if (Math.hypot(MAWP.x - H.x, MAWP.y - H.y) < R + MAWP.r) return MAWP; if (me) return null; let best = null, bs = 1e9;
+  if (A.id === 'territory') { const R = terrR(A), H = A.home, len = lenOf(f0); if (Math.hypot(MAWP.x - H.x, MAWP.y - H.y) < R + MAWP.r && !mawSafeFrom(f0)) return MAWP; if (me) return null; let best = null, bs = 1e9;
     for (const o of sim.fish) { if (o.dead || o.hidden || o.maw || o.caught || o.agentRef === A || o.ownerRef) continue; const d = Math.hypot(o.x - H.x, o.y - H.y); if (d < R && d < bs && (agentOf(o) || lenOf(o) >= len * 0.3)) { best = o; bs = d; } } return best; }
   if (A.id === 'manta') { const R = guardR(A), pod = new Set([f0, ...A.extra.map((m) => m.f)]), sw = A.extra.find((m) => m.role === 'swift'); if (A.provoked && (A.provoked.dead || A.provoked.hidden)) A.provoked = null;
     if (A.provoked && A.provoked !== MAWP && Math.hypot(A.provoked.x - f0.x, A.provoked.y - f0.y) < R * 1.5) return A.provoked;
@@ -1069,7 +1079,7 @@ function pickSpecial(A) { const f0 = A.B.f, me = UI.war === 'me';
     for (const o of sim.fish) { if (o.dead || o.hidden || o.maw || o.agentRef === A) continue; const d = Math.hypot(o.x - f0.x, o.y - f0.y), V = agentOf(o); if (d < bs && ((d < 90 * u0 && mayEat(o, f0)) || (d < 160 * u0 && V && V.tgt === f0))) { best = o; bs = d; } } return best; }
   return undefined; }
 function pickTarget(A) { { const sp = pickSpecial(A); if (sp !== undefined) return sp; } const f0 = A.B.f, pos = A.mobile ? f0 : A.home, len = lenOf(f0), reach = (A.mobile ? 150 * sightAt(pos.x, pos.y) : 175) * u0, see = reach * (bal(A.id).see || 1), steals = A.id === 'thief'; let best = null, bs = 1e9;
-  const dm = Math.hypot(MAWP.x - pos.x, MAWP.y - pos.y); if (dm < see * mawNoticed(pos.x, pos.y) && (steals || MAWP.len < len * 1.8)) { best = MAWP; bs = dm * 0.6; }
+  const dm = Math.hypot(MAWP.x - pos.x, MAWP.y - pos.y); if (dm < see * mawNoticed(pos.x, pos.y) && (steals || MAWP.len < len * 1.8) && !mawSafeFrom(f0)) { best = MAWP; bs = dm * 0.6; }
   if (UI.war === 'me' || A.id === 'thief') return best;
   for (const f of sim.fish) { if (f.dead || f.hidden || f.maw || f.caught || f.agentRef === A || f.ownerRef === A) continue; const d = Math.hypot(f.x - pos.x, f.y - pos.y); if (d >= bs || d > reach) continue;
     const V = agentOf(f); let ok = mayEat(f0, f); if (!ok && V && V !== A && lenOf(f) <= len * 1.3 && d < reach * 0.7) ok = true; if (ok) { best = f; bs = d; } }
@@ -1097,7 +1107,7 @@ const FOOD = [];   // what a kill leaves: it rots after half a minute if nothing
 function topUp() { const have = {}; for (const f of sim.fish) if (!f.dead && !f.agentRef && !f.ownerRef) { const k = sim.speciesRT[f.sp].key; have[k] = (have[k] || 0) + 1; }
   for (const [k, n] of AMBIENT) for (let i = have[k] || 0; i < Math.round(n * wxFood(k)); i++) { let x, y, tries = 0; do { const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * WR; x = WC.x + Math.cos(a) * r; y = WC.y + Math.sin(a) * r; } while ((Math.hypot(x - MAWP.x, y - MAWP.y) < 120 * u0 || !likes(PREYHAB[k], x, y)) && ++tries < 12);
     const f = EcologySim.spawnAt(sim, k, x, y, ZB()); if (f) { f.fade = 0; f.darkRoll = 1; } } }
-function dropFood(x, y, n) { for (let i = 0; i < n && FOOD.length < 24 * CK; i++) { const f = EcologySim.spawnAt(sim, 'worm', x + (Math.random() - 0.5) * 24 * u0, y + (Math.random() - 0.5) * 24 * u0, ZB()); if (f) { f.noRespawn = true; f.fade = 1; f.darkRoll = 1; FOOD.push({ f, t: 30 }); } } }
+function dropFood(x, y, n) { const out = []; for (let i = 0; i < n && FOOD.length < 24 * CK; i++) { const f = EcologySim.spawnAt(sim, 'worm', x + (Math.random() - 0.5) * 24 * u0, y + (Math.random() - 0.5) * 24 * u0, ZB()); if (f) { f.noRespawn = true; f.fade = 1; f.darkRoll = 1; f._food = true; FOOD.push({ f, t: 30 }); out.push(f); } } return out; }
 function markDead(A) { ev('death', { ...tag(A), cause: A.killed ? 'killed' : A.eatenBy ? 'eaten' : 'other', by: A.killedBy || A.eatenBy }); A.dead = true; A.respawn = 16 + Math.random() * 8; for (const q of [A.B, ...A.extra]) { if (!q) continue; const j = field.indexOf(q); if (j >= 0) field.splice(j, 1); if (q !== A.B && q.f && !q.f.dead) { q.f.noRespawn = true; EcologySim.kill(sim, q.f); } }
   if (!A.killed) log(`<b>${SPECIES[A.B.f.sp].name}</b> was eaten`); A.extra = []; }
 // ---- the session log: every fight, blow, kill, meal, level and death as a record with the sim's time, and a snapshot of the field every
@@ -1113,7 +1123,7 @@ function snapshot(tickMs) { const live = AG.filter((a) => !a.dead), lv = new Arr
     lv, meanLv: +(live.reduce((s, a) => s + a.lv, 0) / Math.max(1, live.length)).toFixed(2), maxLv: live.reduce((m, a) => Math.max(m, a.lv), 0),
     mawLen: +(MAWP.len || 0).toFixed(1), mawHits: score.hits, mawDeaths: score.deaths || 0, mawMeals: (maw.guest && maw.guest.diet && maw.guest.diet.meals) || 0, food: FOOD.length, weather: WX.state, wet: +WX.wet.toFixed(2), agentsByPattern: pats, tickMs: +tickMs.toFixed(2) }); }
 function sessionTick(dt, ms) { tickAcc += ms; tickK++; if ((snapT -= dt) <= 0) { snapT = 5; snapshot(tickAcc / Math.max(1, tickK)); tickAcc = 0; tickK = 0; if (!$('sess').hidden) sessDraw(); } }
-const S_KIND = { engage: 'fight', fight_end: 'fight', hit: 'fight', kill: 'death', catch: 'fight', maw_hit: 'maw', level: 'grow', death: 'death', respawn: 'death', maw_death: 'maw', maw_respawn: 'maw', meal: 'meal' };
+const S_KIND = { engage: 'fight', fight_end: 'fight', hit: 'fight', kill: 'death', catch: 'fight', maw_hit: 'maw', level: 'grow', death: 'death', respawn: 'death', maw_death: 'maw', maw_respawn: 'maw', meal: 'meal', bond: 'bond' };
 function sessLine(e) { const w = (x) => `<b>${x.sp || '?'}</b>${x.lv ? ' <span>Lv ' + x.lv + '</span>' : ''}`, P_ = (id) => (PATTERNS.find((p) => p.id === id) || {}).name || id, t = `<i>${e.t.toFixed(1)}s</i>`;
   switch (e.type) {
     case 'engage': return t + w(e) + ` goes after <b class="${e.target === 'Maw' ? 'v' : ''}">${e.target}</b> · ${P_(e.pat)}`;
@@ -1128,6 +1138,7 @@ function sessLine(e) { const w = (x) => `<b>${x.sp || '?'}</b>${x.lv ? ' <span>L
     case 'maw_death': return t + `<b class="v">The Maw</b> was eaten${e.by ? ' by ' + e.by : ''}`;
     case 'maw_respawn': return t + `<b class="v">The Maw</b> hatched again`;
     case 'meal': return t + `<b>${e.pred}</b> ate <b>${e.prey}</b>`;
+    case 'bond': return t + relLine(e);
     default: return t + e.type; } }
 let sessF = 'all';
 function sessDraw() { const E = SESSION.events, n = (k) => E.filter((e) => e.type === k).length, last = SESSION.snaps[SESSION.snaps.length - 1];
@@ -1183,6 +1194,112 @@ function podHooks() {
   if (!H0().eats || !H0().eats._pod) { const H = H0(), prev = H.eats; const h = (f, o) => { const A = f.agentRef || f.ownerRef; if (A && A.id === 'manta' && (f === A.B.f || (o.ownerRef === A || o.agentRef === A))) return false; return prev ? prev(f, o) : undefined; }; h._pod = true; H.eats = h; }
   // the Shell's plates take the swallow too: a plated Shell cannot go down (the Maw's and every hunter's catch passes onCatch); kept on top each tick, as the Maw re-wraps the hook when it hatches again
   const H = sim.hooks; if (!H.onCatch || !H.onCatch._shell) { const prev = H.onCatch; const h = (a, o) => { const V = agentOf(o); if (V && V.id === 'shell' && V.plates > 0) { if ((o._plateSafe || 0) < sim.time) { o._plateSafe = sim.time + 0.7; knockPlate(V); } return false; } return prev ? prev(a, o) : true; }; h._shell = true; H.onCatch = h; } }
+// ---- bonds: how creatures get along beyond eating and fleeing (packages/ecology/ecology-relations.js). Ride, latch, clean, guard, mob,
+// feed, follow, hide and lure, run by one rule engine for every creature, the Maw included; trust per pair of kinds decides who is a
+// partner. The Maw takes part through Offer (food left for whoever takes it, or shaken out of thick cover) and Ride (climb on something big) ----
+let REL = null; const RELT = { offerCd: 0, autoOffer: 14, autoRide: 9, autoOff: 0, logT: {}, near: null };
+const REL_TAGS = { koi: ['small', 'cleaner', 'mobber'], wisp: ['small', 'scavenger'], worm: ['small'], 'comb-drifter': ['small', 'scavenger'], leech: ['parasite'], swift: ['small', 'cleaner', 'mobber', 'scavenger'], 'fin-puffer': ['small'], puffer: ['small'], 'plated-scavenger': ['scavenger'], manta: ['guard'], dragon: ['guard'], jelly: ['guard'], siphon: ['guard'] };
+// who starts out on good terms: the Manta and its swifts (the Escorts), and a few big creatures that let small ones shelter by them
+const REL_SEED = { 'manta>swift': 0.8, 'swift>manta': 0.8, 'manta>koi': 0.35, 'koi>manta': 0.4, 'dragon>wisp': 0.35, 'wisp>dragon': 0.3, 'jelly>comb-drifter': 0.35, 'comb-drifter>jelly': 0.3 };
+const kindOf = (f) => (!f ? null : f === MAWP || f.maw || (maw && f === maw.guest) ? 'maw' : (sim.speciesRT[f.sp] || {}).key);
+const KNAME = (k) => (k === 'maw' ? 'the Maw' : (SPECIES.find((s) => s.key === k) || {}).name || k);
+const relTrust = (a, b) => (REL ? EcologyRelations.trust(REL, a, b) : 0);
+// a creature leaves the Maw be when its kind trusts the Maw, or the Maw rides something it would not take on
+function mawSafeFrom(f) { if (!REL || !REL.on || !f) return false; if (relTrust(kindOf(f), 'maw') >= EcologyRelations.RULES.partner) return true;
+  const H = maw && maw.on && maw.on.ride; return !!(H && !H.dead && H !== f && lenOf(f) < lenOf(H) * 0.9); }
+function relInit() {
+  REL = EcologyRelations.create(sim, { tags: REL_TAGS, seed: REL_SEED, ctx: {
+    key: kindOf,
+    len: (f) => (f === (maw && maw.guest) || f.maw ? MAWP.len : lenOf(f)),
+    isMaw: (f) => !!(f && (f.maw || f === (maw && maw.guest))),
+    free: (f) => { if (f.dead || f.caught || f.hidden || f.maw || f._food || f.ownerRef || f.brood) return false; const A = f.agentRef; return !A || (!A.dead && A.mode === 'eco'); },
+    targetOf: (h) => { const A = agentOf(h); if (A && A.tgt) return A.tgt === MAWP ? maw.guest : A.tgt; return h.target; },
+    canEat: (f, o) => (o === (maw && maw.guest) ? false : mayEat(f, o)),
+    isHunter: (f) => !!(f.hunter || ((sim.speciesRT[f.sp] || {}).preySet || { size: 0 }).size) || !!agentOf(f),
+    repel: (h, x, y) => { const A = agentOf(h), T = h.target; if (A && A.tgt) { freeAgent(A); A.cool = 4; } h.target = null; if (T) { h.ignore = T; h.ignoreT = 5; } h.full = Math.max(h.full || 0, 2.5); const dx = h.x - x, dy = h.y - y, d = Math.hypot(dx, dy) || 1; h.vx += dx / d * 160 * u0; h.vy += dy / d * 160 * u0; BURSTS.push({ x: h.x, y: h.y, t: 0.2 }); },
+    kill: (f) => { f.noRespawn = true; EcologySim.kill(sim, f); },
+    drop: (x, y) => dropFood(x, y, 1)[0] || null,
+    shelterAt, lushAt,
+    thin: (x, y, a) => { if (GRZ) { const c = cellOf(x, y); GRZ[c] = Math.min(1, GRZ[c] + a); } },
+    point: () => { const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * WR * 0.95; return { x: WC.x + Math.cos(a) * r, y: WC.y + Math.sin(a) * r }; },
+    seat: (H, j, side) => { const L = MAWP.len, nx = -MAWP.hy, ny = MAWP.hx; return { x: MAWP.x - MAWP.hx * L * (j - 0.1) + nx * side * L * 0.12, y: MAWP.y - MAWP.hy * L * (j - 0.1) + ny * side * L * 0.12, z: null }; },
+    emit: relEmit } });
+  REL.on = UI.rel === 'on'; }
+// thick, ungrazed cover hides a small creature; bare and grazed ground do not
+const SHELTER = { tall: 1, fern: 0.9, grass: 0.7, flower: 0.5, turf: 0.2, clover: 0.1, bare: 0 };
+function shelterAt(x, y) { if (Math.hypot(x - WC.x, y - WC.y) > WR) return 0; const c = coverAt(x, y, wetAt(x, y)); return (SHELTER[c.kind] || 0) * (1 - (GRZ ? GRZ[cellOf(x, y)] : 0)); }
+// lush: wet, fed by kills, not grazed, and something growing there
+function lushAt(x, y) { if (!WETG || Math.hypot(x - WC.x, y - WC.y) > WR) return 0; const c = cellOf(x, y), k = coverAt(x, y, WETG[c]).kind; if (k === 'bare') return 0; return clamp(0.45 + 0.35 * WETG[c] + 0.3 * FERT[c] - 0.6 * GRZ[c] + (WX.state === 'bloom' ? 0.25 : 0), 0, 1); }
+function relAccept(on) { if (!REL) return; for (const k of ['manta', 'swift']) { const t = relTrust(k, 'maw'); EcologyRelations.nudge(REL, k, 'maw', on ? Math.max(0, 0.62 - t) : -0.9 - t, on ? 'accepted' : 'turned on'); } }
+function relMeal(pred, prey) { if (!REL) return; EcologyRelations.onMeal(REL, pred, prey);
+  // the Maw bites one of its host's own kind or partners close by: thrown off, and trusted less (a parasite off it counts as cleaning)
+  const H = maw && maw.on && maw.on.ride, kh = H && kindOf(H), kq = prey && kindOf(prey);
+  if (H && pred === maw.guest && prey && !prey._food && Math.hypot(prey.x - H.x, prey.y - H.y) < lenOf(H) * 2 && (kq === kh || relTrust(kh, kq) >= 0.3 || prey.ownerRef === agentOf(H))) { EcologyRelations.nudge(REL, kindOf(H), 'maw', -0.35, 'bit beside it'); maw.on.ride = null; EcologyRelations.dismount(REL, maw.guest); log(`<b>${KNAME(kindOf(H))}</b> throws <b class="v">the Maw</b> off`, true); } }
+function relEmit(type, d) { ev('bond', Object.assign({ kind: type }, d));
+  const me = d.a === 'maw' || d.b === 'maw' || d.victim === 'maw', key = type + d.a + d.b, now = sim.time; if (!me && now - (RELT.logT[key] || -99) < 20) return; RELT.logT[key] = now;
+  const A = `<b${d.a === 'maw' ? ' class="v"' : ''}>${KNAME(d.a)}</b>`, B = `<b${d.b === 'maw' ? ' class="v"' : ''}>${KNAME(d.b)}</b>`;
+  const s = { ally: `${A} now trusts ${B}`, rival: `${A} now fears ${B}`, estranged: `${A} no longer trusts ${B}`, gift_taken: `${A} took a gift from ${B}`, mob_start: `${A} mob ${B}`, mob: `${A} drove ${B} off${d.victim ? ' ' + KNAME(d.victim) : ''}`, guard: `${A} guards ${KNAME(d.victim)} from ${B}`, cleaned: `${A} cleaned ${B}`, betray: `${A} ate its follower, ${B}`, feed: `${A} left food for ${B}`, ride: `${A} rides ${B}` }[type];
+  if (s && (me || type === 'ally' || type === 'rival' || type === 'mob' || type === 'guard' || type === 'cleaned')) log(s, me); }
+function relLine(e) { const n = (k) => `<b${k === 'maw' ? ' class="v"' : ''}>${KNAME(k)}</b>`;
+  return ({ ally: () => `${n(e.a)} now trusts ${n(e.b)}`, rival: () => `${n(e.a)} now fears ${n(e.b)}`, estranged: () => `${n(e.a)} no longer trusts ${n(e.b)}`, gift_taken: () => `${n(e.a)} took a gift from ${n(e.b)}`, mob_start: () => `${n(e.a)} ×${e.n} mob ${n(e.b)}`, mob: () => `${n(e.a)} drove off ${n(e.b)}`, guard: () => `${n(e.a)} guards ${n(e.victim)} from ${n(e.b)}`, cleaned: () => `${n(e.a)} cleaned ${n(e.b)}`, betray: () => `${n(e.a)} ate its follower, ${n(e.b)}`, feed: () => `${n(e.a)} left food for ${n(e.b)}`, ride: () => `${n(e.a)} rides ${n(e.b)}`, latch: () => `${n(e.a)} latched on ${n(e.b)}`, hide: () => `${n(e.a)} hid in cover`, fruit: () => 'Fruit fell in lush ground', offer: () => `${n('maw')} ${e.how}`, buck: () => `${n(e.b)} would not carry ${n('maw')}` }[e.kind] || (() => e.kind))(); }
+// Offer: in thick cover the Maw shakes food out of the plants (and thins them); elsewhere it brings up a morsel. Whoever eats it comes to trust the Maw
+function mawOffer() { if (!REL || !maw || !maw.guest || RELT.offerCd > 0) return false; RELT.offerCd = 4; const L = MAWP.len, x = MAWP.x + MAWP.hx * L * 0.7, y = MAWP.y + MAWP.hy * L * 0.7, sh = shelterAt(MAWP.x, MAWP.y);
+  const shake = sh >= 0.6, out = dropFood(x, y, shake ? 2 : 1); for (const f of out) EcologyRelations.gift(REL, f, 'maw');
+  if (shake && GRZ) { const c = cellOf(MAWP.x, MAWP.y); GRZ[c] = Math.min(1, GRZ[c] + 0.35); }
+  REL.flash.push({ kind: 'offer', a: maw.guest, x, y, t: 0, life: 1 }); const how = shake ? 'shook food out of the cover' : 'offered a morsel'; ev('bond', { kind: 'offer', how }); log(`<b class="v">The Maw</b> ${how}`, true); return true; }
+// Ride: the nearest creature at least 1.3 times its length, within 3.5 lengths, that does not fear it; a kind that distrusts the Maw shakes it off
+function mawRide() { if (!REL || !maw || !maw.guest) return false; const g = maw.guest;
+  if (maw.on.ride) { maw.on.ride = null; EcologyRelations.dismount(REL, g); log('<b class="v">The Maw</b> lets go', true); return true; }
+  let H = null, bd = MAWP.len * 3.5; for (const f of sim.fish) { if (f.dead || f.hidden || f.maw || f === g || f._food || f.caught || lenOf(f) < MAWP.len * 1.3) continue; const d = Math.hypot(f.x - MAWP.x, f.y - MAWP.y); if (d < bd) { bd = d; H = f; } }
+  if (!H) { log('Nothing near is big enough to carry <b class="v">the Maw</b>', true); return false; }
+  const k = kindOf(H); if (relTrust(k, 'maw') < -0.2) { EcologyRelations.nudge(REL, k, 'maw', -0.05, 'pestered'); ev('bond', { kind: 'buck', b: k }); log(`<b>${KNAME(k)}</b> will not carry <b class="v">the Maw</b>`, true); return false; }
+  maw.on.ride = H; maw.cd.hitch = 0; EcologyRelations.mount(REL, g, H); log(`<b class="v">The Maw</b> climbs on <b>${KNAME(k)}</b>`, true); return true; }
+function relTick(dt) {
+  if (!REL) return; REL.on = UI.rel === 'on'; RELT.offerCd = Math.max(0, RELT.offerCd - dt);
+  EcologyRelations.hook(REL);
+  // the Maw's own ride: kept in step with its rig; the host comes to trust it while it rides quietly
+  const g = maw && maw.guest, H = maw && maw.on && maw.on.ride, b = g && EcologyRelations.bondOf(g);
+  if (b && b.kind === 'ride' && (!H || H !== b.b)) EcologyRelations.dismount(REL, g);
+  if (H && !H.dead && REL.on) { const A = agentOf(H); if (!(A && A.tgt === MAWP)) EcologyRelations.nudge(REL, kindOf(H), 'maw', 0.02 * dt); }
+  for (const A of AG) if (!A.dead && A.id === 'manta' && !A.accepted && relTrust('manta', 'maw') >= EcologyRelations.RULES.partner) { A.accepted = true; log('The swifts <b>accept</b> <b class="v">the Maw</b>', true); }
+  // Auto befriends now and then: it leaves food, and rides what will carry it for a while
+  if (UI.drive === 'auto' && REL.on && maw.guest && maw.state === 'walk') {
+    if ((RELT.autoOffer -= dt) <= 0) { RELT.autoOffer = 12 + Math.random() * 10; mawOffer(); }
+    if (maw.on.ride) { if ((RELT.autoOff -= dt) <= 0) mawRide(); }
+    else if ((RELT.autoRide -= dt) <= 0) { RELT.autoRide = 6 + Math.random() * 6; for (const f of sim.fish) if (!f.dead && !f.hidden && !f.maw && !f._food && lenOf(f) >= MAWP.len * 1.3 && Math.hypot(f.x - MAWP.x, f.y - MAWP.y) < MAWP.len * 3.5 && relTrust(kindOf(f), 'maw') >= -0.2) { if (mawRide()) RELT.autoOff = 8 + Math.random() * 8; break; } } }
+  EcologyRelations.step(REL, dt); relDraw();
+}
+function relDraw() { if (!REL.on) return; const R2 = cam.vis * 1.1 * tiltK(), inV = (o) => o && Math.hypot(o.x - cam.x, o.y - cam.y) < R2, ll = (f) => (f === maw.guest ? MAWP.len : lenOf(f)), at = (f) => (f === maw.guest ? MAWP : f);
+  for (const bd of REL.bonds) { const a = at(bd.a), B = bd.b ? at(bd.b) : null; if (!inV(a)) continue; const L = ll(bd.a);
+    switch (bd.kind) {
+      case 'ride': if (bd.phase === 'on') arc('tie', a.x, a.y, L * 0.45, sim.time * 2, sim.time * 2 + TAU, true); else if (B) seg('tie', a.x, a.y, B.x, B.y); break;
+      case 'latch': if (bd.phase === 'on') arc('red', a.x, a.y, L * 0.5, 0, TAU); break;
+      case 'clean': if (B) { seg('tie', a.x, a.y, B.x, B.y); arc('tie', B.x, B.y, ll(bd.b) * 0.7, 0, TAU, true); } break;
+      case 'mob': if (B) { const d = Math.hypot(B.x - a.x, B.y - a.y) || 1, k = Math.min(1, L * 1.2 / d); seg('red', a.x, a.y, a.x + (B.x - a.x) * k, a.y + (B.y - a.y) * k); } break;
+      case 'follow': if (B) { const n = 6; for (let i = 0; i < n; i += 2) seg('ink', a.x + (B.x - a.x) * i / n, a.y + (B.y - a.y) * i / n, a.x + (B.x - a.x) * (i + 1) / n, a.y + (B.y - a.y) * (i + 1) / n); } break;
+      case 'hide': if (bd.phase === 'in') arc('tie', a.x, a.y, L * 0.6, 0, TAU, true); break;
+      case 'lure': if (B) { const n = 8; for (let i = 0; i < n; i += 2) seg('amb', a.x + (B.x - a.x) * i / n, a.y + (B.y - a.y) * i / n, a.x + (B.x - a.x) * (i + 1) / n, a.y + (B.y - a.y) * (i + 1) / n); } break; } }
+  for (const fl of REL.flash) { const a = fl.a && at(fl.a), b = fl.b && at(fl.b); if (!inV(a || fl)) continue; const k = 1 - fl.t / fl.life;
+    if (fl.kind === 'guard' && a && b) { thick('tie', a.x, a.y, b.x, b.y, 2 * u0); arc('tie', a.x, a.y, ll(fl.a) * (0.8 + 0.4 * (1 - k)), 0, TAU); }
+    else if (fl.kind === 'feed' && a && b) seg('tie', a.x, a.y, b.x, b.y);
+    else if (fl.kind === 'clean' && b) arc('tie', b.x, b.y, ll(fl.b) * (0.5 + 0.6 * (1 - k)), 0, TAU);
+    else if (fl.kind === 'mob' && b) { for (let i = 0; i < 6; i++) { const t = i * TAU / 6; seg('red', b.x + Math.cos(t) * 6 * u0, b.y + Math.sin(t) * 6 * u0, b.x + Math.cos(t) * 14 * u0, b.y + Math.sin(t) * 14 * u0); } }
+    else if (fl.kind === 'offer') arc('tie', fl.x, fl.y, (10 + 30 * (1 - k)) * u0, 0, TAU); }
+  // gifts and fruit: a small diamond, so the player sees what is on offer
+  for (const q of REL.fruit) { if (q.dead || !inV(q)) continue; const r = 7 * u0; seg('tie', q.x - r, q.y, q.x, q.y - r); seg('tie', q.x, q.y - r, q.x + r, q.y); seg('tie', q.x + r, q.y, q.x, q.y + r); seg('tie', q.x, q.y + r, q.x - r, q.y); }
+  // how each kind near the Maw feels about it: green arc for trust, red for fear, as long as the feeling is strong
+  let n = 0; for (const f of sim.fish) { if (n > 40 || f.dead || f.hidden || f.maw || f._food || Math.hypot(f.x - MAWP.x, f.y - MAWP.y) > MAWP.len * 6 || !inV(f)) continue; const t = relTrust(kindOf(f), 'maw'); if (Math.abs(t) < 0.12) continue; n++; const r = lenOf(f) * 0.55 + 4 * u0, a0 = -Math.PI / 2; arc(t > 0 ? 'tie' : 'red', f.x, f.y, r, a0, a0 + TAU * Math.min(1, Math.abs(t))); } }
+// the readout under the weather: what the Maw rides, or how the nearest kind feels about it
+function relReadout() { const el = $('r-bond'); if (!el) return; if (!REL || !REL.on) { el.textContent = 'Bonds off'; el.className = ''; return; }
+  const H = maw && maw.on && maw.on.ride, fmt = (t) => (t >= 0 ? '+' : '') + t.toFixed(2), word = (t) => (t >= 0.5 ? 'partner' : t >= 0.15 ? 'easy' : t > -0.15 ? 'wary' : t > -0.5 ? 'uneasy' : 'afraid');
+  const lat = EcologyRelations.riders(REL, maw.guest, 'latch').filter((b) => b.phase === 'on').length, rid = EcologyRelations.riders(REL, maw.guest, 'ride').length + EcologyRelations.riders(REL, maw.guest, 'follow').length;
+  let s = ''; if (H && !H.dead) { const t = relTrust(kindOf(H), 'maw'); s = `Riding ${KNAME(kindOf(H))} · ${fmt(t)}`; }
+  else { let f = null, bd = MAWP.len * 4; for (const o of sim.fish) { if (o.dead || o.hidden || o.maw || o._food) continue; const d = Math.hypot(o.x - MAWP.x, o.y - MAWP.y); if (d < bd) { bd = d; f = o; } } if (f) { const t = relTrust(kindOf(f), 'maw'); s = `${KNAME(kindOf(f))}: ${word(t)} ${fmt(t)}`; } }
+  if (rid) s += ` · ${rid} with you`; if (lat) s += ` · ${lat} leech${lat > 1 ? 'es' : ''} on you`;
+  el.textContent = s || ' '; el.className = H ? 'tell' : '';
+  $('ride').classList.toggle('on', !!H); $('offer').classList.toggle('cd', RELT.offerCd > 0); }
+{ $('offer').addEventListener('click', () => mawOffer()); $('ride').addEventListener('click', () => { if (UI.drive !== 'hand') { UI.drive = 'hand'; driveSync(); } mawRide(); });
+  addEventListener('keydown', (e) => { if (e.metaKey || e.ctrlKey || e.repeat) return; const k = e.key.toLowerCase(); if (k === 'g') mawOffer(); else if (k === 't') { if (UI.drive !== 'hand') { UI.drive = 'hand'; driveSync(); } mawRide(); } }); }
 // ---- growth: a creature that eats and wins grows. Each level: bigger (which also moves it up the food web: it can eat more, and the Maw
 //      outgrows it later), quicker (its pattern's clock and its swimming), more health, and more damage every third level. Death starts it over ----
 // ---- balance, from the Crowd 400 run (23 Nov): the traps landed a blow in 13 to 28% of their fights and were farmed by the hunters; the
@@ -1251,6 +1368,7 @@ function drawMap() { const c = $('map'), g = c.getContext('2d'), S2 = c.width, s
   g.fillStyle = '#ECE8DE'; g.beginPath(); g.arc(X(MAWP.x), Y(MAWP.y), 5, 0, TAU); g.fill(); }
 function segUI(id, key, parse, after) { const el = $(id), sync = () => { for (const b of el.querySelectorAll('button')) b.setAttribute('aria-pressed', String(parse(b.dataset.v) === UI[key])); }; el.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; UI[key] = parse(b.dataset.v); sync(); if (after) after(); }; sync(); return sync; }
 const driveSync = segUI('drive', 'drive', String, () => { pad.hold = false; pad.ah = 0; }); segUI('pace', 'pace', Number, () => { plateFor = undefined; }); segUI('grow', 'grow', String, () => { plateFor = undefined; });
+segUI('rel', 'rel', String, () => { if (REL) REL.on = UI.rel === 'on'; if (!REL || !REL.on) { const g = maw && maw.guest; if (maw && maw.on) maw.on.ride = null; } });
 segUI('bal', 'bal', String, () => { for (const A of AG) if (!A.dead) { const was = A.maxHp; applyGrowth(A); A.hp = Math.min(A.maxHp, A.hp); } plateFor = undefined; });
 $('s-open').onclick = () => { $('sess').hidden = false; sessDraw(); }; $('s-x').onclick = () => { $('sess').hidden = true; };
 $('s-json').onclick = () => sessExport('json'); $('s-csv').onclick = () => sessExport('csv');
@@ -1330,6 +1448,7 @@ function tickBody(dt) {
   mawHunter = best; say = best ? best.say : ''; tone = best ? best.tone : '';
   if (RAGE > 0.01) rageLook(RAGE); else coolLook();
   for (const q of field) { if (q.free) continue; if (q.stiff) q.rigid = true; place(q); }
+  relTick(dt);
   for (const b of BURSTS.slice()) { b.t += dt; if (b.t > 0.45) { BURSTS.splice(BURSTS.indexOf(b), 1); continue; } const r0 = 6 * u0 + b.t * 40 * u0, r1 = r0 + 9 * u0 * (1 - b.t / 0.45); for (let i = 0; i < 8; i++) { const a = i * TAU / 8 + b.x; seg('red', b.x + Math.cos(a) * r0, b.y + Math.sin(a) * r0, b.x + Math.cos(a) * r1, b.y + Math.sin(a) * r1); } }
   { const ev = diet && diet.events, e = ev && ev[ev.length - 1]; if (e && e !== lastEv) { lastEv = e; if (e.text && !/mutate|grew/i.test(e.text)) { word = e.text; wordT = 2.2; } } if (wordT > 0) { wordT -= dt; say = (say ? say + ' · ' : '') + word; if (!tone) tone = 'tell'; } }
   growthMarks(dt); abilityTick(dt);
@@ -1392,7 +1511,7 @@ function loop(now) {
   if (FILM.manual) { last = now; requestAnimationFrame(loop); return; }
   const raw = (now - last) / 1000, dt = Math.max(0, Math.min(0.05, raw)); last = now; camKeys(dt); if (ready) pace(raw);
   if (ready) { if (impact.stop > 0) { impact.stop -= dt; draw(clock.t); } else { const sdt = clock.advance(dt); if (sdt > 0) tick(sdt); draw(clock.t); } impactFrame(dt);
-    if ((roT += dt) > 0.1) { roT = 0; $('r-hits').textContent = score.hits; $('r-clean').textContent = Math.floor(score.clean); $('r-eaten').textContent = (maw.guest && maw.guest.diet && maw.guest.diet.meals) || 0; $('r-alive').textContent = AG.filter((a) => !a.dead).length; plate(); drawLog(); if ((mapT = (mapT + 1) % 2) === 0) drawMap(); const s = $('r-state'); s.textContent = say || ' '; s.className = tone; } }
+    if ((roT += dt) > 0.1) { roT = 0; $('r-hits').textContent = score.hits; $('r-clean').textContent = Math.floor(score.clean); $('r-eaten').textContent = (maw.guest && maw.guest.diet && maw.guest.diet.meals) || 0; $('r-alive').textContent = AG.filter((a) => !a.dead).length; plate(); relReadout(); drawLog(); if ((mapT = (mapT + 1) % 2) === 0) drawMap(); const s = $('r-state'); s.textContent = say || ' '; s.className = tone; } }
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
@@ -1413,6 +1532,7 @@ requestAnimationFrame(loop);
 <script src="../../../packages/maw/fangs.js"></script>
 <script src="../../../packages/maw/maw-wing.js"></script>
 <script src="../../../packages/ecology/ecology-diet.js"></script>
+<script src="../../../packages/ecology/ecology-relations.js"></script>
 <script src="../../../packages/maw/ecology-maw.js"></script>
 <script src="../../../packages/maw/ecology-maw-ai.js"></script>
 <script src="../../../packages/kit/data/kit-plant-parts.js"></script>
@@ -1436,18 +1556,19 @@ try {
   const sheetOf = (name) => { const own = SPECIES.find((x) => x.name === name); if (own && own.sheet && kit.bySheet[own.sheet]) return own.sheet; const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''), rest = slug.split('-').slice(1).join('-'); for (const c of ['sheet-' + slug, slug, 'sheet-' + rest, rest]) if (c && kit.bySheet[c]) return c; return null; };
   diet = window.EcologyDiet.create(sim, { species: ES });
   { const was = sim.hooks.onMeal; sim.hooks.onMeal = (pred, prey) => { if (was) was(pred, prey); const A = agentOf(pred), V = prey && agentOf(prey);
-      if (prey) fertilize(prey.x, prey.y, 0.3); ev('meal', { pred: spName(pred), prey: spName(prey), a: A ? A.uid : undefined, pat: A ? A.id : undefined }); if (V) V.eatenBy = spName(pred); { const pod = V && V.id === 'manta' ? V : prey && prey.ownerRef && prey.ownerRef.id === 'manta' ? prey.ownerRef : null; if (pod && maw && pred === maw.guest) { if (pod.accepted) log('The swifts <b>turn on</b> <b class="v">the Maw</b>', true); pod.accepted = false; pod.calm = 0; pod.provoked = MAWP; } } if (prey && maw && prey === maw.guest) mawEatenBy = spName(pred); if (A) gainXP(A, 1 + (agentOf(prey) ? agentOf(prey).lv + 2 : 0), 'meal'); }; }   // a meal in the tank feeds its growth too
+      if (prey) fertilize(prey.x, prey.y, 0.3); ev('meal', { pred: spName(pred), prey: spName(prey), a: A ? A.uid : undefined, pat: A ? A.id : undefined }); if (V) V.eatenBy = spName(pred); { const pod = V && V.id === 'manta' ? V : prey && prey.ownerRef && prey.ownerRef.id === 'manta' ? prey.ownerRef : null; if (pod && maw && pred === maw.guest) { if (pod.accepted) log('The swifts <b>turn on</b> <b class="v">the Maw</b>', true); pod.accepted = false; relAccept(false); pod.calm = 0; pod.provoked = MAWP; } } if (prey && maw && prey === maw.guest) mawEatenBy = spName(pred); relMeal(pred, prey); if (A) gainXP(A, 1 + (agentOf(prey) ? agentOf(prey).lv + 2 : 0), 'meal'); }; }   // a meal in the tank feeds its growth too
   maw = window.EcologyMaw.create({ thin: 0.005, parts, KitLook, sheetOf, colorOf: (sp) => (ES.HUE[SPECIES[sp].key] && ES.HUE[SPECIES[sp].key].hi) || ES.DEFAULT_COL_HI || [0.9, 0.9, 0.9] });
   walkers.on = true; EcologyWalkers.layout(walkers, { tw: sim.bounds.w, th: sim.bounds.h, td: TD(), seed: 3 });
   const g = EcologyMaw.attach(maw, { sim, diet, walkers }); g.fade = 1; g.darkRoll = 1; diet.mine = g; EcologyDiet.startRun(diet, g); maw.autoPick = true;
   EcologyMaw.bodyFrom(maw, MAW_ROWS); maw.design = { rows: MAW_ROWS }; EcologyMaw.legsFrom(maw, 'stalker');
   window.__respawnMaw = () => { const g = EcologyMaw.attach(maw, { sim, diet, walkers }); if (!g) return; g.fade = 1; g.darkRoll = 1; diet.mine = g; EcologyDiet.startRun(diet, g); maw.autoPick = true; EcologyMaw.bodyFrom(maw, MAW_ROWS); maw.design = { rows: MAW_ROWS }; EcologyMaw.legsFrom(maw, 'stalker'); score.safe = 2; };
+  relInit();
   // the unit: the reference player crosses its arena at about 110 px/s; this Maw's walking speed sets what a "pixel" is here
   readMaw(); u = u0 = P.len / 50;
   cam.x = P.x; cam.y = P.y; cam.vis = ARENA() * 1.8;
   flora = window.EcologyFlora && window.FloraGrow ? EcologyFlora.create(sim, { plants: { plants: [] } }) : null; growPlants();
   ready = true; $('msg').hidden = true; resize(); buildField(); if (MG) panelMachines(mkit);
-  window.__arena = { get WETG() { return WETG; }, get GRZ() { return GRZ; }, get FERT() { return FERT; }, rainAt, fertilize, WX, HABITAT, coverAt, RIPPLES, MACH, GARDEN, get MG() { return MG; }, get GF() { return GF; }, clock, marks, plateAt, abilityTick, SHARDS, INK, knockPlate, BAL, SESSION, gainXP, statsOf, toScreen, cam, camPan, camTurn, camZoom, goFree, CROWD, get drawn() { return drawn; }, set nocull(v) { NOCULL = v; }, FOOD, AG, TOWERS, WC, LOG, mayEat, engage, freeAgent, get mawHunter() { return mawHunter; }, impact, hit: () => { score.safe = 0; P = MAWP; hurt(); }, PATTERNS, get act() { return AG; }, get flora() { return flora; }, get autoStill() { return autoStill; }, tick, sim, maw, MAWP, field, score, get u() { return u; }, get B() { return B; }, pad, UI, get P() { return P; } };
+  window.__arena = { get REL() { return REL; }, offer: mawOffer, ride: mawRide, get WETG() { return WETG; }, get GRZ() { return GRZ; }, get FERT() { return FERT; }, rainAt, fertilize, WX, HABITAT, coverAt, RIPPLES, MACH, GARDEN, get MG() { return MG; }, get GF() { return GF; }, clock, marks, plateAt, abilityTick, SHARDS, INK, knockPlate, BAL, SESSION, gainXP, statsOf, toScreen, cam, camPan, camTurn, camZoom, goFree, CROWD, get drawn() { return drawn; }, set nocull(v) { NOCULL = v; }, FOOD, AG, TOWERS, WC, LOG, mayEat, engage, freeAgent, get mawHunter() { return mawHunter; }, impact, hit: () => { score.safe = 0; P = MAWP; hurt(); }, PATTERNS, get act() { return AG; }, get flora() { return flora; }, get autoStill() { return autoStill; }, tick, sim, maw, MAWP, field, score, get u() { return u; }, get B() { return B; }, pad, UI, get P() { return P; } };
 } catch (e) { console.error(e); $('msg').textContent = 'The kit did not load: ' + (e && e.message || e); }
 </script>
 </body></html>
